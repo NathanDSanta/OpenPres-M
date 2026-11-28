@@ -1,4 +1,5 @@
 import { apiGet, apiPost, apiPut } from "./client";
+import { uploadRaw } from "./server";
 import type {
   AuthStatus,
   ConfigResponse,
@@ -6,6 +7,8 @@ import type {
   GroupsFile,
   HealthResponse,
   NetworkInfo,
+  ReviewFile,
+  ReviewFolder,
   SecurityUpdate,
   SystemInfo,
   TemplatesFile,
@@ -39,4 +42,8 @@ export const systemApi = {
 
   getTemplates: () => apiGet<TemplatesFile>("/import/templates"),
   saveTemplates: (t: TemplatesFile) => apiPut<TemplatesFile>("/import/templates", t),
+  /** Songs that couldn't be imported, waiting in the server's "Import review" folder. */
+  importReview: () => apiGet<ReviewFolder>("/import/review"),
+  saveForReview: (name: string, reason: string, body: Blob) => uploadRaw<ReviewFile>("/import/review", { name, reason }, body),
+  openReviewFolder: () => apiPost("/import/review/open"),
 };

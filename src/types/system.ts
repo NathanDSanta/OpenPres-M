@@ -67,6 +67,17 @@ export interface TemplatesFile {
   templates: ImportTemplate[];
 }
 
+/** A song the import couldn't read, kept on the server to be added by hand. */
+export interface ReviewFile {
+  name: string;
+  bytes: number;
+}
+export interface ReviewFolder {
+  /** Where the "Import review" folder is on the server's computer. */
+  folder: string;
+  files: ReviewFile[];
+}
+
 export interface AuthStatus {
   password_required: boolean;
   /** The admin and operator passwords are set. */
