@@ -49,7 +49,14 @@ export function ToggleRow({
   disabled?: boolean;
 }) {
   return (
-    <label className={`toggle-row${disabled ? " disabled" : ""}`} onClick={() => !disabled && onChange(!checked)}>
+    <label
+      className={`toggle-row${disabled ? " disabled" : ""}`}
+      onClick={(e) => {
+        // A label also clicks the switch inside it, which would switch it back.
+        e.preventDefault();
+        if (!disabled) onChange(!checked);
+      }}
+    >
       {icon && <span className="toggle-row-icon">{icon}</span>}
       <span className="toggle-row-label">
         {label}
