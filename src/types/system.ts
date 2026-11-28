@@ -72,6 +72,11 @@ export interface ReviewFile {
   name: string;
   bytes: number;
 }
+/** What can turn presentations into PDF on the server's computer. */
+export interface ConverterInfo {
+  available: boolean;
+  with: "PowerPoint" | "LibreOffice" | null;
+}
 export interface ReviewFolder {
   /** Where the "Import review" folder is on the server's computer. */
   folder: string;

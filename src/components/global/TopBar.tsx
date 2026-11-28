@@ -123,8 +123,8 @@ export default function TopBar() {
         )}
         {stage && (
           <>
-            <button className="topbar-link" onClick={() => setImportOpen(true)} title="Import songs from Word or text files, or the clipboard">
-              <FileUp size={16} strokeWidth={1.9} /> <span className="topbar-collapse">Import songs</span>
+            <button className="topbar-link" onClick={() => setImportOpen(true)} title="Import songs and slides: Word, PDF, PowerPoint or text files, or the clipboard">
+              <FileUp size={16} strokeWidth={1.9} /> <span className="topbar-collapse">Import</span>
             </button>
             <button className="topbar-link" onClick={requestMediaImport} title="Import pictures, videos or audio">
               <ImagePlus size={16} strokeWidth={1.9} /> <span className="topbar-collapse">Import media</span>
