@@ -4,7 +4,10 @@ import { DesignPicker } from "@/components/pickers/pickers";
 import type { ImportOptions } from "@/lib/import/build";
 import { TITLE_LABELS, type TitleSource } from "@/lib/import/song";
 import { SPLIT_LABELS, type SplitMode } from "@/lib/import/text";
-import type { ImportTemplate, Library, Playlist } from "@/types";
+import type { ConverterInfo, ImportTemplate, Library, Playlist } from "@/types";
+
+/** How PDF and PowerPoint files come in. */
+export type DocMode = "auto" | "text" | "pictures";
 
 /** What the user picks once for every song of an import. */
 export interface ImportChoices extends ImportOptions {
@@ -14,6 +17,7 @@ export interface ImportChoices extends ImportOptions {
   designId: string;
   /** Batch imports: leave out songs whose title is already in the library. */
   skipExisting: boolean;
+  docMode: DocMode;
 }
 
 const STORAGE_KEY = "openpres.import";
@@ -29,6 +33,7 @@ export const DEFAULT_CHOICES: ImportChoices = {
   titleFrom: "verse",
   sungOrder: true,
   skipExisting: true,
+  docMode: "auto",
 };
 
 /** The last import's choices (the playlist is chosen again every time). */
@@ -56,6 +61,9 @@ export default function ImportSettings({
   playlists,
   templates,
   batch,
+  docs,
+  converter,
+  songs = true,
   children,
 }: {
   choices: ImportChoices;
@@ -64,6 +72,11 @@ export default function ImportSettings({
   playlists: Playlist[];
   templates: ImportTemplate[];
   batch?: boolean;
+  /** PDF or PowerPoint files are in the list. */
+  docs?: boolean;
+  converter?: ConverterInfo | null;
+  /** Songs are in the list (not only pictures): show their choices. */
+  songs?: boolean;
   /** Fields that go first (the title of a single song). */
   children?: React.ReactNode;
 }) {
@@ -71,56 +84,82 @@ export default function ImportSettings({
   return (
     <aside className="import-settings">
       {children}
-      <div className="field">
-        <label>Library (required)</label>
-        <Select value={choices.libraryId || null} placeholder="Choose…" onChange={(libraryId) => onChange({ libraryId })} options={libraries.map((l) => ({ value: l.id, label: l.name }))} />
-      </div>
-      <div className="field">
-        <label>Add to playlist (optional)</label>
-        <Select value={choices.playlistId} onChange={(playlistId) => onChange({ playlistId })} options={[{ value: "", label: "None" }, ...playlists.map((p) => ({ value: p.id, label: p.name }))]} />
-      </div>
-      <div className="field">
-        <label>Design</label>
-        <DesignPicker
-          value={choices.themeId ? { theme_id: choices.themeId, design_id: choices.designId } : null}
-          noneLabel="Default look"
-          onChange={(ref) => onChange({ themeId: ref?.theme_id ?? "", designId: ref?.design_id ?? "" })}
-        />
-      </div>
-      <div className="field">
-        <label>Groups</label>
-        <Select
-          value={choices.template}
-          onChange={(template) => onChange({ template })}
-          options={[
-            { value: "auto", label: "Automatic" },
-            { value: "none", label: "One group" },
-            ...templates.map((t) => ({ value: t.id, label: t.name })),
-          ]}
-        />
-        <span className="muted small">
-          {automatic
-            ? "By the verse numbers (1., 2., R. for the chorus) when the text has them, else a paragraph that comes back is the chorus."
-            : "Templates are edited in Settings → Import templates."}
-        </span>
-      </div>
-      <div className="field">
-        <label>Slides</label>
-        <Select<SplitMode> value={choices.split} onChange={(split) => onChange({ split })} options={(Object.entries(SPLIT_LABELS) as [SplitMode, string][]).map(([value, label]) => ({ value, label }))} />
-      </div>
-      <div className="field">
-        <label>Title from</label>
-        <Select<TitleSource> value={choices.titleFrom} onChange={(titleFrom) => onChange({ titleFrom })} options={(Object.entries(TITLE_LABELS) as [TitleSource, string][]).map(([value, label]) => ({ value, label }))} />
-      </div>
-      <div className="import-toggles">
-        <ToggleRow label="Remove the verse numbers" hint="“1.”, “2.”, “R.” don't show on the slides" checked={choices.stripMarkers} onChange={(stripMarkers) => onChange({ stripMarkers })} />
-        {automatic && (
-          <ToggleRow label="Add the sung order" hint="An arrangement with the chorus after every verse" checked={choices.sungOrder} onChange={(sungOrder) => onChange({ sungOrder })} />
-        )}
-        {batch && (
-          <ToggleRow label="Skip songs already there" hint="Same title in the library or in this import" checked={choices.skipExisting} onChange={(skipExisting) => onChange({ skipExisting })} />
-        )}
-      </div>
+      {docs && (
+        <div className="field">
+          <label>PDF and PowerPoint</label>
+          <Select<DocMode>
+            value={choices.docMode}
+            onChange={(docMode) => onChange({ docMode })}
+            options={[
+              { value: "auto", label: "Automatic" },
+              { value: "text", label: "As text slides (a presentation)" },
+              { value: "pictures", label: "As pictures (a Media folder)" },
+            ]}
+          />
+          <span className="muted small">
+            {choices.docMode === "auto"
+              ? "Pages with pictures of their own (or without text) become pictures; the others text slides with your design."
+              : choices.docMode === "pictures"
+                ? "Every page as it looks, in a new Media folder."
+                : "The text of every page, as slides with your design."}
+            {converter && !converter.available && " PowerPoint slides can become pictures only when the server's computer has PowerPoint or LibreOffice."}
+          </span>
+        </div>
+      )}
+      {songs && (
+        <>
+        <div className="field">
+          <label>Library (required)</label>
+          <Select value={choices.libraryId || null} placeholder="Choose…" onChange={(libraryId) => onChange({ libraryId })} options={libraries.map((l) => ({ value: l.id, label: l.name }))} />
+        </div>
+        <div className="field">
+          <label>Add to playlist (optional)</label>
+          <Select value={choices.playlistId} onChange={(playlistId) => onChange({ playlistId })} options={[{ value: "", label: "None" }, ...playlists.map((p) => ({ value: p.id, label: p.name }))]} />
+        </div>
+        <div className="field">
+          <label>Design</label>
+          <DesignPicker
+            value={choices.themeId ? { theme_id: choices.themeId, design_id: choices.designId } : null}
+            noneLabel="Default look"
+            onChange={(ref) => onChange({ themeId: ref?.theme_id ?? "", designId: ref?.design_id ?? "" })}
+          />
+        </div>
+        <div className="field">
+          <label>Groups</label>
+          <Select
+            value={choices.template}
+            onChange={(template) => onChange({ template })}
+            options={[
+              { value: "auto", label: "Automatic" },
+              { value: "none", label: "One group" },
+              ...templates.map((t) => ({ value: t.id, label: t.name })),
+            ]}
+          />
+          <span className="muted small">
+            {automatic
+              ? "By the verse numbers (1., 2., R. for the chorus) when the text has them, else a paragraph that comes back is the chorus."
+              : "Templates are edited in Settings → Import templates."}
+          </span>
+        </div>
+        <div className="field">
+          <label>Slides</label>
+          <Select<SplitMode> value={choices.split} onChange={(split) => onChange({ split })} options={(Object.entries(SPLIT_LABELS) as [SplitMode, string][]).map(([value, label]) => ({ value, label }))} />
+        </div>
+        <div className="field">
+          <label>Title from</label>
+          <Select<TitleSource> value={choices.titleFrom} onChange={(titleFrom) => onChange({ titleFrom })} options={(Object.entries(TITLE_LABELS) as [TitleSource, string][]).map(([value, label]) => ({ value, label }))} />
+        </div>
+        <div className="import-toggles">
+          <ToggleRow label="Remove the verse numbers" hint="“1.”, “2.”, “R.” don't show on the slides" checked={choices.stripMarkers} onChange={(stripMarkers) => onChange({ stripMarkers })} />
+          {automatic && (
+            <ToggleRow label="Add the sung order" hint="An arrangement with the chorus after every verse" checked={choices.sungOrder} onChange={(sungOrder) => onChange({ sungOrder })} />
+          )}
+          {batch && (
+            <ToggleRow label="Skip songs already there" hint="Same title in the library or in this import" checked={choices.skipExisting} onChange={(skipExisting) => onChange({ skipExisting })} />
+          )}
+        </div>
+        </>
+      )}
     </aside>
   );
 }

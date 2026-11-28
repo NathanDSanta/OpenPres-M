@@ -1,9 +1,10 @@
 import { apiGet, apiPost, apiPut } from "./client";
-import { uploadRaw } from "./server";
+import { postBinary, uploadRaw } from "./server";
 import type {
   AuthStatus,
   ConfigResponse,
   ConfigUpdate,
+  ConverterInfo,
   GroupsFile,
   HealthResponse,
   NetworkInfo,
@@ -46,4 +47,15 @@ export const systemApi = {
   importReview: () => apiGet<ReviewFolder>("/import/review"),
   saveForReview: (name: string, reason: string, body: Blob) => uploadRaw<ReviewFile>("/import/review", { name, reason }, body),
   openReviewFolder: () => apiPost("/import/review/open"),
+  /** Whether the server's computer can turn presentations into PDF (PowerPoint or LibreOffice). */
+  converter: () => apiGet<ConverterInfo>("/convert/pdf"),
+  /** A PowerPoint (or other presentation) file as PDF, made on the server's computer. */
+  convertToPdf: async (file: File): Promise<Uint8Array> => {
+    const response = await postBinary("/convert/pdf", file, { name: file.name });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(body?.error ?? `The slides could not be converted (${response.status}).`);
+    }
+    return new Uint8Array(await response.arrayBuffer());
+  },
 };

@@ -7,6 +7,8 @@ export type TemplateChoice = string;
 
 export interface ImportOptions extends SongOptions {
   template: TemplateChoice;
+  /** What plain paragraphs are called when nothing repeats ("Verse"; "Slide" for decks). */
+  plainName?: string;
 }
 
 /** How the groups were found (shown next to each song). */
@@ -73,11 +75,12 @@ function byParagraphs(text: string, options: ImportOptions, templates: ImportTem
     const keys = paragraphs.map(key);
     const repeated = [...new Set(keys.filter((k, i) => keys.indexOf(k) !== i))];
     let verse = 0;
+    const plain = repeated.length ? "Verse" : options.plainName ?? "Verse";
     names = keys.map((k) => {
       const chorus = repeated.indexOf(k);
       if (chorus >= 0) return repeated.length === 1 ? "Chorus" : `Chorus ${chorus + 1}`;
       verse += 1;
-      return `Verse ${verse}`;
+      return `${plain} ${verse}`;
     });
     method = repeated.length ? "repeats" : "paragraphs";
     groups = [];

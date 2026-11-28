@@ -68,7 +68,7 @@ export default function ContextMenu() {
       }
       if (can(mode, "stage")) {
         entries.push(
-          { key: "import-song", label: "Import songs…", icon: <FileUp size={13} />, onSelect: () => setImportOpen(true) },
+          { key: "import-song", label: "Import songs or slides…", icon: <FileUp size={13} />, onSelect: () => setImportOpen(true) },
           { key: "import-media", label: "Import media…", icon: <ImagePlus size={13} />, onSelect: requestMediaImport },
           { key: "commands", label: "Command bar…", icon: <Command size={13} />, onSelect: () => openCommand("command") },
         );
