@@ -79,7 +79,7 @@ export function staticCommands(ctx: CommandContext): CommandDef[] {
     { id: "audio.toggle", group: "Media", title: "Play / pause audio", run: () => mediaApi.toggle("audio") },
     { id: "media.next", group: "Media", title: "Next media item", run: () => mediaApi.next("visual") },
     { id: "audio.next", group: "Media", title: "Next audio track", run: () => mediaApi.next("audio") },
-    { id: "app.import-song", group: "App", title: "Import song", run: ctx.openImport },
+    { id: "app.import-song", group: "App", title: "Import songs or slides", run: ctx.openImport },
     { id: "app.import-media", group: "App", title: "Import media", run: ctx.importMedia },
     { id: "stream.start", group: "Live", title: "Start stream", run: () => streamApi.start() },
     { id: "stream.stop", group: "Live", title: "Stop stream", run: () => streamApi.stop() },

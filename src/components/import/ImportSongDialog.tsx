@@ -1,105 +1,133 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import Select from "@/components/ui/Select";
-import { DesignPicker } from "@/components/pickers/pickers";
-import { ClipboardPaste, FileText } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardPaste, CopyCheck, FileText, FolderOpen, Images, LoaderCircle, Plus } from "lucide-react";
 import Modal from "@/components/ui/Modal";
-import SlideCard from "@/components/slides/SlideCard";
-import { libraryApi, markChanged, playlistApi, systemApi, themesApi } from "@/api";
-import { lookForSlide, slideState } from "@/lib/looks";
-import type { ImportTemplate, Library, Playlist, Presentation, Theme } from "@/types";
+import { libraryApi, markChanged, mediaApi, playlistApi, systemApi, themesApi } from "@/api";
+import { buildImport, METHOD_LABELS, type BuildResult } from "@/lib/import/build";
+import { cleanTitle, splitSongs } from "@/lib/import/song";
+import { IMPORT_ACCEPT, readSource, type DocInfo } from "@/lib/import/sources";
+import type { ConverterInfo, ImportTemplate, Library, Playlist, Theme } from "@/types";
+import ImportSettings, { loadChoices, saveChoices, type DocMode, type ImportChoices } from "./ImportSettings";
+import PicturesPreview from "./PicturesPreview";
+import SongPreview, { shortName } from "./SongPreview";
 import "./ImportSongDialog.css";
 
-type SplitMode = "paragraph" | "1" | "2" | "3" | "4";
+/** The arrangement that repeats the chorus after every verse. */
+const SUNG_ORDER = "Sung order";
+/** Pictures are drawn to fit a 1080p screen. */
+const PICTURE_SIZE = { width: 1920, height: 1080 };
 
-const SPLIT_LABELS: Record<SplitMode, string> = {
-  paragraph: "One slide per paragraph",
-  "1": "Every line",
-  "2": "Every 2 lines",
-  "3": "Every 3 lines",
-  "4": "Every 4 lines",
-};
-
-/** Lines the .pres format would read as separators are softened. */
-function cleanLine(line: string): string {
-  const t = line.trim();
-  if (t === "###" || /^-{3,}.*-{3,}$/.test(t) || /^-{6,}$/.test(t)) return t.replace(/-/g, "—").replace(/#/g, "＃");
-  return line.replace(/\s+$/, "");
+/** A file (or the clipboard) the user gave. */
+interface Source {
+  id: number;
+  fileName: string;
+  /** The original file, kept for the Import review folder. */
+  file?: File;
+  text: string;
+  /** PDF and presentations. */
+  doc?: DocInfo;
+  /** The file couldn't be read at all. */
+  readError?: string;
 }
 
-/** Paragraphs (separated by blank lines), each split into slides. */
-export function splitText(text: string, mode: SplitMode): string[][] {
-  const paragraphs = text
-    .replace(/\r\n?/g, "\n")
-    .split(/\n\s*\n/)
-    .map((p) => p.split("\n").map(cleanLine).filter((l) => l.trim()))
-    .filter((lines) => lines.length > 0);
-  return paragraphs.map((lines) => {
-    if (mode === "paragraph") return [lines.join("\n")];
-    const size = Number(mode);
-    const slides: string[] = [];
-    for (let i = 0; i < lines.length; i += size) slides.push(lines.slice(i, i + size).join("\n"));
-    return slides;
-  });
+/** What gets imported: one song (of a file holding one or several), or a file's pages as pictures. */
+interface Entry {
+  key: string;
+  source: Source;
+  kind: "song" | "pictures";
+  /** Which song of the file (0-based) and how many the file holds. */
+  index: number;
+  total: number;
+  text: string;
+  /** The user changed the text. */
+  edited: boolean;
+  /** The user typed a title. */
+  title?: string;
 }
 
-/** Group name for each paragraph following a template ({n} counts repetitions). */
-export function templateNames(count: number, template: ImportTemplate | null): string[] {
-  if (!template) return Array.from({ length: count }, () => "Slides");
-  const names: string[] = [];
-  for (const name of template.prefix) if (names.length < count) names.push(name);
-  let n = template.start;
-  while (names.length < count) {
-    if (template.repeat.length === 0) {
-      names.push(`Slides ${names.length + 1}`);
-      continue;
-    }
-    for (const name of template.repeat) {
-      if (names.length >= count) break;
-      names.push(name.replace(/\{n\}/g, String(n)));
-    }
-    n += 1;
-  }
-  return names;
+/** A file's pages, as pictures in a Media folder. */
+interface PicturesResult {
+  ok: true;
+  pictures: true;
+  title: string;
+  pages: number;
+}
+type EntryResult = (BuildResult & { pictures?: undefined }) | PicturesResult;
+
+type Outcome =
+  | { kind: "imported" }
+  | { kind: "pictures"; folder: string; pages: number }
+  | { kind: "skipped"; reason: string }
+  | { kind: "review"; reason: string; saved: string | null; error?: string }
+  | { kind: "failed"; reason: string };
+
+let nextId = 1;
+
+const normalizeTitle = (t: string) =>
+  t
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+function entryLabel(entry: Entry) {
+  return entry.total > 1 ? `${entry.source.fileName} · ${entry.index + 1} of ${entry.total}` : entry.source.fileName;
 }
 
-/** Turns paragraphs + names into unique groups (consecutive equal names merge). */
-export function buildGroups(paragraphs: string[][], names: string[]) {
-  const groups: { name: string; slides: { text: string }[] }[] = [];
-  const used = new Map<string, number>();
-  paragraphs.forEach((slides, i) => {
-    const wanted = names[i] ?? "Slides";
-    const last = groups[groups.length - 1];
-    if (last && last.name === wanted) {
-      last.slides.push(...slides.map((text) => ({ text })));
-      return;
-    }
-    let name = wanted;
-    const seen = used.get(wanted.toLowerCase()) ?? 0;
-    if (seen > 0) name = `${wanted} (${seen + 1})`;
-    used.set(wanted.toLowerCase(), seen + 1);
-    groups.push({ name: name.replace(/[,\n]/g, " "), slides: slides.map((text) => ({ text })) });
-  });
-  return groups;
+/** The name the song gets in the Import review folder. */
+function reviewName(entry: Entry): string {
+  const { file, fileName } = entry.source;
+  if (file && entry.total === 1 && !entry.edited) return file.name;
+  const base = fileName.replace(/\.[^.]+$/, "") || "Clipboard";
+  return `${base}${entry.total > 1 ? ` - song ${entry.index + 1}` : ""}.txt`;
+}
+
+function errorText(err: unknown) {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function fileTitle(name: string) {
+  return cleanTitle(name.replace(/\.[^.]+$/, "")) || "Pictures";
+}
+
+/** Text slides or pictures for a PDF / presentation. */
+function docMode(source: Source, choice: DocMode): "song" | "pictures" {
+  const doc = source.doc;
+  if (!doc || source.readError) return "song";
+  if (doc.noText) return "pictures";
+  if (choice === "text") return "song";
+  if (choice === "pictures") return "pictures";
+  // Automatic: pictures when the pages have pictures of their own or hardly any text.
+  const letters = source.text.replace(/[^\p{L}\p{N}]/gu, "").length;
+  return doc.pictures > 0 || letters < 20 * Math.max(1, doc.pages) ? "pictures" : "song";
 }
 
 export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
-  const [step, setStep] = useState<"source" | "settings">("source");
-  const [text, setText] = useState("");
-  const [title, setTitle] = useState("");
+  const [step, setStep] = useState<"source" | "review" | "done">("source");
+  const [sources, setSources] = useState<Source[]>([]);
+  const [edits, setEdits] = useState<Map<string, string>>(new Map());
+  const [titles, setTitles] = useState<Map<string, string>>(new Map());
+  const [selected, setSelected] = useState(0);
+  const [choices, setChoices] = useState<ImportChoices>(loadChoices);
   const [pasteMode, setPasteMode] = useState(false);
+  const [pasted, setPasted] = useState("");
   const [libraries, setLibraries] = useState<Library[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [templates, setTemplates] = useState<ImportTemplate[]>([]);
-  const [libraryId, setLibraryId] = useState("");
-  const [playlistId, setPlaylistId] = useState("");
-  const [split, setSplit] = useState<SplitMode>("paragraph");
-  const [themeId, setThemeId] = useState("");
-  const [designId, setDesignId] = useState("");
-  const [templateId, setTemplateId] = useState("");
+  const [converter, setConverter] = useState<ConverterInfo | null>(null);
   const [theme, setTheme] = useState<Theme | null>(null);
+  const [existing, setExisting] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [reading, setReading] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number; detail?: string } | null>(null);
+  const [outcomes, setOutcomes] = useState<Map<string, Outcome>>(new Map());
+  const [reviewFolder, setReviewFolder] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  // PDFs of the sources shown as pictures (presentations are converted by the server).
+  const pdfs = useRef(new Map<number, Promise<Uint8Array>>());
+
+  const change = (patch: Partial<ImportChoices>) => setChoices((c) => ({ ...c, ...patch }));
 
   useEffect(() => {
     void Promise.all([libraryApi.listLibraries(), playlistApi.list(), systemApi.getTemplates()])
@@ -107,27 +135,164 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
         setLibraries(libs);
         setPlaylists(pls);
         setTemplates(tpl.templates);
-        setLibraryId((current) => current || libs[0]?.id || "");
+        setChoices((c) => ({
+          ...c,
+          libraryId: libs.some((l) => l.id === c.libraryId) ? c.libraryId : libs[0]?.id ?? "",
+          template: c.template === "auto" || c.template === "none" || tpl.templates.some((t) => t.id === c.template) ? c.template : "auto",
+        }));
       })
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
+      .catch((err) => setError(errorText(err)));
+    // Older servers can't convert presentations.
+    void systemApi
+      .converter()
+      .then(setConverter)
+      .catch(() => setConverter({ available: false, with: null }));
   }, []);
 
   useEffect(() => {
-    if (!themeId) {
+    if (!choices.themeId) {
       setTheme(null);
       return;
     }
-    void themesApi.get(themeId).then((t) => {
-      setTheme(t);
-      setDesignId((d) => (t.designs.some((x) => x.id === d) ? d : t.designs[0]?.id ?? ""));
-    });
-  }, [themeId]);
+    void themesApi
+      .get(choices.themeId)
+      .then((t) => {
+        setTheme(t);
+        setChoices((c) => (t.designs.some((d) => d.id === c.designId) ? c : { ...c, designId: t.designs[0]?.id ?? "" }));
+      })
+      .catch(() => change({ themeId: "", designId: "" }));
+  }, [choices.themeId]);
 
-  const begin = (content: string, name?: string) => {
-    const firstLine = content.split(/\r?\n/).find((l) => l.trim()) ?? "Untitled";
-    setText(content);
-    setTitle(name ? name.replace(/\.[^.]+$/, "") : firstLine.trim().slice(0, 80));
-    setStep("settings");
+  // Titles already in the library, to leave those songs out.
+  useEffect(() => {
+    if (!choices.libraryId) return;
+    let cancelled = false;
+    void libraryApi
+      .listPresentations(choices.libraryId)
+      .then((list) => !cancelled && setExisting(new Set(list.map((p) => normalizeTitle(p.title)))))
+      .catch(() => !cancelled && setExisting(new Set()));
+    return () => {
+      cancelled = true;
+    };
+  }, [choices.libraryId]);
+
+  // Every source gives its songs (a file may hold several), or one set of pictures.
+  const splits = useRef(new Map<number, string[]>());
+  const entries = useMemo<Entry[]>(
+    () =>
+      sources.flatMap((source): Entry[] => {
+        if (docMode(source, choices.docMode) === "pictures") {
+          const key = `${source.id}:pictures`;
+          return [{ key, source, kind: "pictures", index: 0, total: 1, text: "", edited: false, title: titles.get(key) }];
+        }
+        let songs = splits.current.get(source.id);
+        if (!songs) {
+          songs = source.readError ? [""] : splitSongs(source.text);
+          if (songs.length === 0) songs = [""];
+          splits.current.set(source.id, songs);
+        }
+        const total = songs.length;
+        return songs.map((text, index) => {
+          const key = `${source.id}:${index}`;
+          return { key, source, kind: "song", index, total, text: edits.get(key) ?? text, edited: edits.has(key), title: titles.get(key) };
+        });
+      }),
+    [sources, edits, titles, choices.docMode],
+  );
+
+  // Each song is read again only when its text or the choices change (not on every title key).
+  const cache = useRef(new Map<string, { text: string; key: string; result: BuildResult }>());
+  const results = useMemo<EntryResult[]>(() => {
+    const key = JSON.stringify([choices.template, choices.split, choices.stripMarkers, choices.titleFrom, choices.sungOrder, templates]);
+    return entries.map((entry): EntryResult => {
+      const { source } = entry;
+      if (source.readError) return { ok: false, reason: source.readError };
+      if (entry.kind === "pictures") {
+        if (source.doc?.kind === "powerpoint" && converter && !converter.available) {
+          return { ok: false, reason: "Showing PowerPoint slides as pictures needs PowerPoint or LibreOffice on the server's computer. Choose “As text slides”, or save the file as PDF." };
+        }
+        return { ok: true, pictures: true, title: fileTitle(source.fileName), pages: source.doc?.pages ?? 0 };
+      }
+      if (!entry.text.trim() && source.doc) return { ok: false, reason: "No text was found in this file. Import it as pictures." };
+      const hit = cache.current.get(entry.key);
+      if (hit && hit.text === entry.text && hit.key === key) return hit.result;
+      const options = { ...choices, plainName: source.doc ? "Slide" : undefined };
+      const result = buildImport(entry.text, options, templates, source.file ? source.fileName : undefined);
+      cache.current.set(entry.key, { text: entry.text, key, result });
+      return result;
+    });
+  }, [entries, choices, templates, converter]);
+
+  const titleOf = (i: number) => {
+    const r = results[i];
+    return (entries[i]?.title ?? (r?.ok ? r.title : "")).trim();
+  };
+  const batch = entries.length > 1;
+  const hasDocs = sources.some((s) => s.doc);
+  // Songs to leave out: the title is in the library already, or earlier in this import.
+  const duplicates = useMemo(() => {
+    const out = new Map<number, string>();
+    if (!batch || !choices.skipExisting) return out;
+    const seen = new Map<string, number>();
+    entries.forEach((entry, i) => {
+      const r = results[i];
+      if (!r?.ok || r.pictures) return;
+      const title = normalizeTitle((entry.title ?? r.title).trim());
+      if (existing.has(title)) out.set(i, "Already in the library");
+      else if (seen.has(title)) out.set(i, `Same title as ${entryLabel(entries[seen.get(title)!])}`);
+      else seen.set(title, i);
+    });
+    return out;
+  }, [batch, choices.skipExisting, entries, results, existing]);
+  const isExisting = (i: number) => duplicates.has(i);
+  const readyCount = entries.filter((_, i) => results[i]?.ok && !isExisting(i)).length;
+  const problemCount = results.filter((r) => !r.ok).length;
+  const existingCount = duplicates.size;
+
+  const setMapValue = (set: typeof setEdits, key: string, value: string) =>
+    set((map) => {
+      const next = new Map(map);
+      next.set(key, value);
+      return next;
+    });
+
+  /** The PDF to draw a source's pages from. */
+  const pdfOf = (source: Source): Promise<Uint8Array> => {
+    let pdf = pdfs.current.get(source.id);
+    if (!pdf) {
+      const file = source.file!;
+      pdf = source.doc?.kind === "pdf" ? file.arrayBuffer().then((b) => new Uint8Array(b)) : systemApi.convertToPdf(file);
+      pdf.catch(() => pdfs.current.delete(source.id));
+      pdfs.current.set(source.id, pdf);
+    }
+    return pdf;
+  };
+
+  /** Reads the files and adds them to the list. */
+  const addFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    setError(null);
+    const added: Source[] = [];
+    for (const [n, file] of files.entries()) {
+      setReading({ done: n, total: files.length });
+      try {
+        const read = await readSource(file);
+        const empty = !read.text.trim() && !read.doc;
+        added.push({ id: nextId++, fileName: file.name, file, ...read, readError: empty ? "The file has no text." : undefined });
+      } catch (err) {
+        added.push({ id: nextId++, fileName: file.name, file, text: "", readError: errorText(err) });
+      }
+    }
+    setReading(null);
+    if (sources.length === 0) setSelected(0);
+    setSources((list) => [...list, ...added]);
+    setStep("review");
+  };
+
+  const addText = (text: string) => {
+    setSources([{ id: nextId++, fileName: "Clipboard", text }]);
+    setSelected(0);
+    setStep("review");
   };
 
   const fromClipboard = async () => {
@@ -135,7 +300,7 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
     try {
       const content = await navigator.clipboard.readText();
       if (content.trim()) {
-        begin(content);
+        addText(content);
         return;
       }
     } catch {
@@ -144,85 +309,188 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
     setPasteMode(true);
   };
 
-  const template = templates.find((t) => t.id === templateId) ?? null;
-  const paragraphs = useMemo(() => splitText(text, split), [text, split]);
-  const groups = useMemo(() => buildGroups(paragraphs, templateNames(paragraphs.length, template)), [paragraphs, template]);
-  const flat = useMemo(() => groups.flatMap((g) => g.slides.map((s) => ({ group: g.name, text: s.text }))), [groups]);
-  const previewPresentation = useMemo(
-    () => ({ id: "preview", nameid: title, metadata: designId ? { design: designId } : {}, groups, arrangements: [] }) as Presentation,
-    [designId, groups, title],
-  );
-
-  const save = async () => {
-    if (!libraryId) {
-      setError("Choose the library to import into.");
-      return;
-    }
-    if (!title.trim()) {
-      setError("Enter a title.");
-      return;
-    }
-    if (flat.length === 0) {
-      setError("There is no text to import.");
-      return;
-    }
-    setSaving(true);
+  const back = () => {
+    setSources([]);
+    setEdits(new Map());
+    setTitles(new Map());
+    setOutcomes(new Map());
+    splits.current.clear();
+    pdfs.current.clear();
+    setPasteMode(false);
+    setPasted("");
     setError(null);
+    setStep("source");
+  };
+
+  /** Draws every page and puts the pictures in a new Media folder that advances by hand. */
+  const importPictures = async (entry: Entry, title: string, report: (detail: string) => void): Promise<Outcome> => {
+    const { openPdf, renderPage } = await import("@/lib/import/pdf");
+    report(entry.source.doc?.kind === "powerpoint" ? `Converting ${entry.source.fileName}…` : `Opening ${entry.source.fileName}…`);
+    const doc = await openPdf(await pdfOf(entry.source));
     try {
-      const metadata: Record<string, string> = { title: title.trim().replace(/\n/g, " ") };
-      if (themeId) metadata.theme = themeId;
-      if (themeId && designId) metadata.design = designId;
-      const created = await libraryApi.createPresentation(libraryId, { nameid: title.trim(), metadata, groups });
-      if (playlistId) {
-        const playlist = await playlistApi.get(playlistId);
-        await playlistApi.update(playlistId, {
-          name: playlist.name,
-          presentation_ids: [...playlist.presentation_ids, created.id],
-        });
+      const taken = new Set((await mediaApi.playlists()).map((p) => p.name.toLowerCase()));
+      const base = title || "Pictures";
+      let name = base;
+      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} (${n})`;
+      const folder = await mediaApi.createPlaylist({ name, kind: "image", items: [], end_action: "stop", bus: 1, mono: false, fit: "contain", image_seconds: 0 });
+      const digits = String(doc.numPages).length;
+      for (let n = 1; n <= doc.numPages; n++) {
+        report(`${entry.source.fileName}: page ${n} of ${doc.numPages}`);
+        const blob = await renderPage(doc, n, PICTURE_SIZE.width, PICTURE_SIZE.height);
+        const file = new File([blob], `${name} ${String(n).padStart(Math.max(2, digits), "0")}.png`, { type: "image/png" });
+        await mediaApi.import(file, { id: folder.id });
       }
-      markChanged();
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      return { kind: "pictures", folder: name, pages: doc.numPages };
     } finally {
-      setSaving(false);
+      void doc.loadingTask.destroy();
     }
   };
 
+  const runImport = async () => {
+    const songs = entries.some((e, i) => e.kind === "song" && results[i]?.ok);
+    if (songs && !choices.libraryId) {
+      setError("Choose the library to import into.");
+      return;
+    }
+    if (!batch && !titleOf(0)) {
+      setError("Enter a title.");
+      return;
+    }
+    setError(null);
+    saveChoices(choices);
+    const total = entries.length;
+    setProgress({ done: 0, total });
+    const done = new Map<string, Outcome>();
+    const created: string[] = [];
+    // Problems are saved for review at the end; a set of pictures that fails joins them.
+    const problems: { entry: Entry; reason: string }[] = [];
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      const result = results[i];
+      if (!result.ok) {
+        problems.push({ entry, reason: result.reason });
+      } else if (isExisting(i)) {
+        done.set(entry.key, { kind: "skipped", reason: `${duplicates.get(i)}.` });
+      } else if (result.pictures) {
+        try {
+          done.set(entry.key, await importPictures(entry, titleOf(i), (detail) => setProgress({ done: i, total, detail })));
+        } catch (err) {
+          problems.push({ entry, reason: errorText(err) });
+        }
+      } else {
+        try {
+          const metadata: Record<string, string> = { title: titleOf(i).replace(/\n/g, " ") };
+          if (choices.themeId) metadata.theme = choices.themeId;
+          if (choices.themeId && choices.designId) metadata.design = choices.designId;
+          const presentation = await libraryApi.createPresentation(choices.libraryId, { nameid: titleOf(i), metadata, groups: result.groups });
+          if (result.order) await libraryApi.setArrangement(presentation.id, SUNG_ORDER, { order: result.order }).catch(() => undefined);
+          created.push(presentation.id);
+          done.set(entry.key, { kind: "imported" });
+        } catch (err) {
+          done.set(entry.key, { kind: "failed", reason: errorText(err) });
+        }
+      }
+      setProgress({ done: i + 1, total });
+    }
+    // What couldn't be imported is kept on the server, to be added by hand.
+    for (const { entry, reason } of problems) {
+      const body = entry.source.file && entry.total === 1 && !entry.edited ? entry.source.file : new Blob([entry.text], { type: "text/plain;charset=utf-8" });
+      try {
+        const saved = await systemApi.saveForReview(reviewName(entry), reason, body);
+        done.set(entry.key, { kind: "review", reason, saved: saved.name });
+      } catch (err) {
+        done.set(entry.key, { kind: "review", reason, saved: null, error: errorText(err) });
+      }
+    }
+    let folder: string | null = null;
+    if ([...done.values()].some((o) => o.kind === "review" && o.saved)) {
+      folder = await systemApi.importReview().then((r) => r.folder).catch(() => null);
+    }
+    if (choices.playlistId && created.length) {
+      try {
+        const playlist = await playlistApi.get(choices.playlistId);
+        await playlistApi.update(choices.playlistId, { name: playlist.name, presentation_ids: [...playlist.presentation_ids, ...created] });
+      } catch (err) {
+        setError(`The songs were imported but not added to the playlist: ${errorText(err)}`);
+      }
+    }
+    if (created.length || [...done.values()].some((o) => o.kind === "pictures")) markChanged();
+    setProgress(null);
+    setOutcomes(done);
+    setReviewFolder(folder);
+    if (!batch && done.get(entries[0].key)?.kind === "imported") {
+      onClose();
+      return;
+    }
+    setStep("done");
+  };
+
+  const openReview = async () => {
+    try {
+      await systemApi.openReviewFolder();
+    } catch (err) {
+      setError(reviewFolder ? `It can only be opened on the server's computer: ${reviewFolder}` : errorText(err));
+    }
+  };
+
+  const dropZone = {
+    onDragOver: (e: React.DragEvent) => {
+      if (!e.dataTransfer.types.includes("Files")) return;
+      e.preventDefault();
+      setDragging(true);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (e.currentTarget === e.target) setDragging(false);
+    },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      setDragging(false);
+      void addFiles(Array.from(e.dataTransfer.files));
+    },
+  };
+
+  const filePicker = (
+    <input
+      ref={fileInput}
+      type="file"
+      multiple
+      accept={IMPORT_ACCEPT}
+      hidden
+      onChange={(e) => {
+        const files = Array.from(e.target.files ?? []);
+        e.target.value = "";
+        void addFiles(files);
+      }}
+    />
+  );
+
   if (step === "source") {
     return (
-      <Modal title="Import song" onClose={onClose}>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".txt,.text,.md,.lyrics,text/plain"
-          hidden
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) begin(await file.text(), file.name);
-          }}
-        />
+      <Modal title="Import" onClose={onClose}>
+        {filePicker}
         {!pasteMode ? (
-          <div className="import-sources">
-            <button className="import-source" onClick={() => fileInput.current?.click()}>
-              <FileText size={28} />
-              <strong>From a file</strong>
-              <span>A plain text file with the lyrics</span>
-            </button>
-            <button className="import-source" onClick={() => void fromClipboard()}>
-              <ClipboardPaste size={28} />
-              <strong>From the clipboard</strong>
-              <span>Lyrics you copied</span>
-            </button>
+          <div className={`import-drop${dragging ? " dragging" : ""}`} {...dropZone}>
+            <div className="import-sources">
+              <button className="import-source" disabled={reading !== null} onClick={() => fileInput.current?.click()}>
+                {reading ? <LoaderCircle size={28} className="spin" /> : <FileText size={28} />}
+                <strong>From files</strong>
+                <span>{reading ? `Reading ${reading.done + 1} of ${reading.total}…` : "Word, PDF, PowerPoint or text files, one or many"}</span>
+              </button>
+              <button className="import-source" onClick={() => void fromClipboard()}>
+                <ClipboardPaste size={28} />
+                <strong>From the clipboard</strong>
+                <span>Lyrics you copied</span>
+              </button>
+            </div>
+            <p className="muted small import-drop-hint">You can also drop files here.</p>
           </div>
         ) : (
           <div className="field">
             <label>Paste the lyrics (Ctrl/⌘ + V)</label>
-            <textarea className="textarea" rows={12} autoFocus value={text} onChange={(e) => setText(e.target.value)} />
+            <textarea className="textarea" rows={12} autoFocus value={pasted} onChange={(e) => setPasted(e.target.value)} />
             <div className="page-actions" style={{ justifyContent: "flex-end" }}>
               <button className="btn" onClick={() => setPasteMode(false)}>Back</button>
-              <button className="btn btn-primary" disabled={!text.trim()} onClick={() => begin(text)}>
+              <button className="btn btn-primary" disabled={!pasted.trim()} onClick={() => addText(pasted)}>
                 Continue
               </button>
             </div>
@@ -233,77 +501,197 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
     );
   }
 
+  if (step === "done") {
+    const list = entries.map((entry) => ({ entry, outcome: outcomes.get(entry.key) }));
+    const imported = list.filter((x) => x.outcome?.kind === "imported").length;
+    const pictures = list.filter((x) => x.outcome?.kind === "pictures");
+    const problems = list.filter((x) => x.outcome && x.outcome.kind !== "imported" && x.outcome.kind !== "pictures");
+    const library = libraries.find((l) => l.id === choices.libraryId)?.name ?? "the library";
+    const savedForReview = problems.some((x) => x.outcome?.kind === "review" && x.outcome.saved);
+    return (
+      <Modal title="Import" onClose={onClose} footer={<button className="btn btn-primary" onClick={onClose}>Done</button>}>
+        <div className="import-done">
+          {(imported > 0 || pictures.length === 0) && (
+            <p className="import-done-summary">
+              <CheckCircle2 size={18} />
+              <span>
+                {imported} song{imported === 1 ? "" : "s"} imported into <strong>{library}</strong>.
+              </span>
+            </p>
+          )}
+          {pictures.map(({ entry, outcome }) =>
+            outcome?.kind === "pictures" ? (
+              <p key={entry.key} className="import-done-summary">
+                <Images size={18} />
+                <span>
+                  {entry.source.fileName}: {outcome.pages} picture{outcome.pages === 1 ? "" : "s"} in the Media folder <strong>{outcome.folder}</strong>, shown one by one
+                  with next and previous.
+                </span>
+              </p>
+            ) : null,
+          )}
+          {savedForReview && (
+            <div className="import-review-note">
+              <span>
+                What couldn't be imported was saved in the <strong>Import review</strong> folder of the server, with the reasons in problems.txt, to add by hand.
+              </span>
+              <button className="btn btn-small" onClick={() => void openReview()}>
+                <FolderOpen size={14} /> Open the folder
+              </button>
+              {reviewFolder && <code className="import-folder">{reviewFolder}</code>}
+            </div>
+          )}
+          {problems.length > 0 && (
+            <ul className="import-done-list">
+              {problems.map(({ entry, outcome }) => (
+                <li key={entry.key}>
+                  {outcome?.kind === "skipped" ? <CopyCheck size={14} /> : <AlertTriangle size={14} />}
+                  <span className="import-done-name">{entryLabel(entry)}</span>
+                  <span className="muted small">
+                    {outcome?.kind === "review"
+                      ? outcome.saved
+                        ? `${outcome.reason} Saved as ${outcome.saved}.`
+                        : `${outcome.reason} Not saved: ${outcome.error}`
+                      : outcome && "reason" in outcome
+                        ? outcome.reason
+                        : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {error && <div className="alert alert-error">{error}</div>}
+        </div>
+      </Modal>
+    );
+  }
+
+  const current = Math.min(selected, entries.length - 1);
+  const entry = entries[current];
+  const result: EntryResult = results[current] ?? { ok: false, reason: "Nothing to import." };
+  const busy = progress !== null;
+  const importLabel = busy
+    ? `Importing ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…`
+    : batch
+      ? readyCount === 0
+        ? `Save ${problemCount} for review`
+        : `Import ${readyCount}`
+      : result.ok
+        ? result.pictures
+          ? `Import ${result.pages || ""} pictures`.replace("  ", " ")
+          : `Import ${result.groups.reduce((n, g) => n + g.slides.length, 0)} slides`
+        : "Import";
+
   return (
     <Modal
-      title="Import song"
+      title={batch ? `Import ${entries.length} items` : entry?.kind === "pictures" ? "Import pictures" : "Import song"}
       onClose={onClose}
       wide
       footer={
         <>
-          {error && <span className="import-footer-error">{error}</span>}
-          <button className="btn" onClick={() => setStep("source")}>Back</button>
-          <button className="btn btn-primary" disabled={saving} onClick={() => void save()}>
-            {saving ? "Importing…" : `Import ${flat.length} slide${flat.length === 1 ? "" : "s"}`}
+          {filePicker}
+          {error ? (
+            <span className="import-footer-error">{error}</span>
+          ) : busy && progress.detail ? (
+            <span className="import-footer-note">{progress.detail}</span>
+          ) : batch ? (
+            <span className="import-footer-note">
+              {problemCount > 0 && `${problemCount} to review (saved on the server, not imported)`}
+              {problemCount > 0 && existingCount > 0 && " · "}
+              {existingCount > 0 && `${existingCount} left out (same title)`}
+            </span>
+          ) : (
+            <span className="import-footer-note" />
+          )}
+          <button className="btn" disabled={busy || reading !== null} onClick={() => fileInput.current?.click()}>
+            {reading ? <LoaderCircle size={14} className="spin" /> : <Plus size={14} />} Add files
+          </button>
+          <button className="btn" disabled={busy} onClick={back}>Back</button>
+          <button className="btn btn-primary" disabled={busy || (batch ? readyCount === 0 && problemCount === 0 : !result.ok)} onClick={() => void runImport()}>
+            {importLabel}
           </button>
         </>
       }
     >
-      <div className="import-layout">
-        <aside className="import-settings">
-          <div className="field">
-            <label>Title</label>
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>Library (required)</label>
-            <Select value={libraryId || null} placeholder="Choose…" onChange={setLibraryId} options={libraries.map((l) => ({ value: l.id, label: l.name }))} />
-          </div>
-          <div className="field">
-            <label>Add to playlist (optional)</label>
-            <Select value={playlistId} onChange={setPlaylistId} options={[{ value: "", label: "None" }, ...playlists.map((p) => ({ value: p.id, label: p.name }))]} />
-          </div>
-          <div className="field">
-            <label>Slides</label>
-            <Select<SplitMode> value={split} onChange={setSplit} options={(Object.entries(SPLIT_LABELS) as [SplitMode, string][]).map(([value, label]) => ({ value, label }))} />
-            <span className="muted small">Groups follow the paragraphs (blank lines) of the text.</span>
-          </div>
-          <div className="field">
-            <label>Design</label>
-            <DesignPicker
-              value={themeId ? { theme_id: themeId, design_id: designId } : null}
-              noneLabel="Default look"
-              onChange={(ref) => {
-                setThemeId(ref?.theme_id ?? "");
-                setDesignId(ref?.design_id ?? "");
-              }}
-            />
-          </div>
-          <div className="field">
-            <label>Group template (optional)</label>
-            <Select value={templateId} onChange={setTemplateId} options={[{ value: "", label: "None (one group)" }, ...templates.map((t) => ({ value: t.id, label: t.name }))]} />
-            <span className="muted small">Edit templates in Settings → Import templates.</span>
-          </div>
-          <details className="import-text-details">
-            <summary>Edit text</summary>
-            <textarea className="textarea" rows={10} value={text} onChange={(e) => setText(e.target.value)} />
-          </details>
-        </aside>
-        <section className="import-preview">
-          {flat.length === 0 ? (
-            <div className="empty">No text found.</div>
-          ) : (
-            <div className="import-grid">
-              {flat.map((slide, i) => (
-                <SlideCard
-                  key={i}
-                  look={lookForSlide(theme, previewPresentation, slide.group)}
-                  slide={slideState(title, flat, i)}
-                  number={i + 1}
-                  group={slide.group}
-                />
-              ))}
+      <div className={`import-layout${dragging ? " dragging" : ""}`} {...dropZone}>
+        <ImportSettings choices={choices} onChange={change} libraries={libraries} playlists={playlists} templates={templates} batch={batch} docs={hasDocs} converter={converter} songs={entries.some((e) => e.kind === "song")}>
+          {!batch && (
+            <div className="field">
+              <label>{entry?.kind === "pictures" ? "Media folder" : "Title"}</label>
+              <input className="input" value={entry?.title ?? (result.ok ? result.title : "")} onChange={(e) => entry && setMapValue(setTitles, entry.key, e.target.value)} />
             </div>
           )}
+        </ImportSettings>
+        <section className="import-main">
+          {batch && (
+            <div className="import-list" role="listbox" aria-label="Songs">
+              {entries.map((it, i) => {
+                const r = results[i];
+                const already = isExisting(i);
+                return (
+                  <div
+                    key={it.key}
+                    role="option"
+                    aria-selected={i === current}
+                    className={`import-row${i === current ? " selected" : ""}${!r.ok ? " problem" : ""}${already ? " existing" : ""}`}
+                    onClick={() => setSelected(i)}
+                  >
+                    <span className="import-row-icon">
+                      {!r.ok ? <AlertTriangle size={15} /> : already ? <CopyCheck size={15} /> : r.pictures ? <Images size={15} /> : <CheckCircle2 size={15} />}
+                    </span>
+                    <span className="import-row-title">
+                      <input
+                        className="input input-small"
+                        value={it.title ?? (r.ok ? r.title : "")}
+                        placeholder={r.ok ? "" : "Not imported"}
+                        disabled={!r.ok}
+                        onFocus={() => setSelected(i)}
+                        onChange={(e) => setMapValue(setTitles, it.key, e.target.value)}
+                      />
+                      <span className="muted small">{entryLabel(it)}</span>
+                    </span>
+                    <span className="import-row-info small">
+                      {!r.ok ? (
+                        r.reason
+                      ) : already ? (
+                        duplicates.get(i)
+                      ) : r.pictures ? (
+                        <>
+                          {r.pages ? `${r.pages} pictures` : "Pictures"}
+                          <span className="muted"> · a Media folder</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="import-row-groups">{(r.order ?? r.groups.map((g) => g.name)).map(shortName).join(" ")}</span>
+                          <span className="muted"> · {METHOD_LABELS[r.method]}</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <div className="import-preview">
+            {entry && entry.kind === "pictures" && result.ok && result.pictures ? (
+              <PicturesPreview
+                key={entry.key}
+                pdf={() => pdfOf(entry.source)}
+                converting={entry.source.doc?.kind === "powerpoint" ? converter?.with ?? "the server" : null}
+              />
+            ) : entry ? (
+              <>
+                {!batch && result.ok && !result.pictures && <p className="muted small import-method">Groups found by {METHOD_LABELS[result.method]}.</p>}
+                <SongPreview result={result.ok && result.pictures ? { ok: false, reason: "" } : (result as BuildResult)} title={titleOf(current)} theme={theme} designId={choices.designId} batch={batch} />
+                {!entry.source.readError && entry.kind === "song" && (
+                  <details className="import-text-details" key={entry.key}>
+                    <summary>Edit the text{batch ? " of this song" : ""}</summary>
+                    <textarea className="textarea" rows={12} value={entry.text} onChange={(e) => setMapValue(setEdits, entry.key, e.target.value)} />
+                  </details>
+                )}
+              </>
+            ) : null}
+          </div>
         </section>
       </div>
     </Modal>
