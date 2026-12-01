@@ -5,7 +5,7 @@ import { libraryApi, markChanged, mediaApi, playlistApi, systemApi, themesApi } 
 import { buildImport, METHOD_LABELS, type BuildResult } from "@/lib/import/build";
 import { SHAPE_LABELS } from "@/lib/import/units";
 import Select from "@/components/ui/Select";
-import { cleanTitle, splitSongs } from "@/lib/import/song";
+import { cleanTitle, splitSongTexts, type SongText } from "@/lib/import/song";
 import { IMPORT_ACCEPT, readSource, type DocInfo } from "@/lib/import/sources";
 import type { AutoTemplates, ConverterInfo, ImportTemplate, Library, Playlist, Theme } from "@/types";
 import ImportSettings, { loadChoices, saveChoices, type DocMode, type ImportChoices } from "./ImportSettings";
@@ -27,6 +27,8 @@ interface Source {
   /** The original file, kept for the Import review folder. */
   file?: File;
   text: string;
+  /** Word files: how each line looks. */
+  looks?: string[];
   /** PDF and presentations. */
   doc?: DocInfo;
   /** The file couldn't be read at all. */
@@ -42,6 +44,8 @@ interface Entry {
   index: number;
   total: number;
   text: string;
+  /** How each line looks (Word files; kept while an edit keeps the lines). */
+  looks?: string[];
   /** The user changed the text. */
   edited: boolean;
   /** The user typed a title. */
@@ -184,7 +188,7 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
   }, [choices.libraryId]);
 
   // Every source gives its songs (a file may hold several), or one set of pictures.
-  const splits = useRef(new Map<number, string[]>());
+  const splits = useRef(new Map<number, SongText[]>());
   const entries = useMemo<Entry[]>(
     () =>
       sources.flatMap((source): Entry[] => {
@@ -194,21 +198,23 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
         }
         let songs = splits.current.get(source.id);
         if (!songs) {
-          songs = source.readError ? [""] : splitSongs(source.text);
-          if (songs.length === 0) songs = [""];
+          songs = source.readError ? [{ text: "" }] : splitSongTexts(source.text, source.looks);
+          if (songs.length === 0) songs = [{ text: "" }];
           splits.current.set(source.id, songs);
         }
         const total = songs.length;
-        return songs.map((text, index) => {
+        return songs.map((song, index) => {
           const key = `${source.id}:${index}`;
-          return { key, source, kind: "song", index, total, text: edits.get(key) ?? text, edited: edits.has(key), title: titles.get(key) };
+          const text = edits.get(key) ?? song.text;
+          const looks = song.looks && text.split("\n").length === song.looks.length ? song.looks : undefined;
+          return { key, source, kind: "song", index, total, text, looks, edited: edits.has(key), title: titles.get(key) };
         });
       }),
     [sources, edits, titles, choices.docMode, converter],
   );
 
   // Each song is read again only when its text or the choices change (not on every title key).
-  const cache = useRef(new Map<string, { text: string; key: string; result: BuildResult }>());
+  const cache = useRef(new Map<string, { text: string; looks?: string[]; key: string; result: BuildResult }>());
   const results = useMemo<EntryResult[]>(() => {
     const shared = JSON.stringify([choices.split, choices.stripMarkers, choices.titleFrom, choices.sungOrder, templates, auto]);
     return entries.map((entry): EntryResult => {
@@ -224,10 +230,10 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
       const template = songTemplates.get(entry.key) ?? choices.template;
       const key = `${template}|${shared}`;
       const hit = cache.current.get(entry.key);
-      if (hit && hit.text === entry.text && hit.key === key) return hit.result;
+      if (hit && hit.text === entry.text && hit.key === key && hit.looks === entry.looks) return hit.result;
       const options = { ...choices, template, auto, plainName: source.doc ? "Slide" : undefined };
-      const result = buildImport(entry.text, options, templates, source.file ? source.fileName : undefined);
-      cache.current.set(entry.key, { text: entry.text, key, result });
+      const result = buildImport(entry.text, options, templates, source.file ? source.fileName : undefined, entry.looks);
+      cache.current.set(entry.key, { text: entry.text, looks: entry.looks, key, result });
       return result;
     });
   }, [entries, choices, templates, auto, songTemplates, converter]);
