@@ -95,8 +95,9 @@ jobs:
           name: release-files-web
           path: release/
 
-  # The desktop program, for every computer. Main platforms (Windows x64, macOS Apple
-  # Silicon, Linux x64) must build; when an extra one fails, the rest still ship.
+  # The desktop program, for Windows and Linux. Main platforms (Windows x64, Linux x64)
+  # must build; when an extra one fails, the rest still ship. No macOS: GitHub's macOS
+  # runners often never start, which held whole releases back.
   desktop:
     name: Desktop (${{ matrix.id }})
     needs: plan
@@ -106,10 +107,8 @@ jobs:
       matrix:
         include:
           - { id: windows-x64, runner: windows-latest, target: x86_64-pc-windows-msvc, main: true }
-          - { id: macos-arm64, runner: macos-latest, target: aarch64-apple-darwin, main: true }
           - { id: linux-x64, runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu, main: true }
           - { id: windows-arm64, runner: windows-11-arm, target: aarch64-pc-windows-msvc, main: false }
-          - { id: macos-x64, runner: macos-latest, target: x86_64-apple-darwin, main: false }
           - { id: linux-arm64, runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, main: false }
     runs-on: ${{ matrix.runner }}
     continue-on-error: ${{ !matrix.main }}

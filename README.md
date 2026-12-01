@@ -24,7 +24,7 @@ request into `develop` with a title like `feat: …` or `fix: …`. The checks (
 the desktop program's tests and clippy) run on every pull request. Betas and stable releases:
 [docs/RELEASING.md](docs/RELEASING.md).
 
-Each release publishes the desktop program for Windows, macOS and Linux
+Each release publishes the desktop program for Windows and Linux
 (`OpenPres-Manager-<version>-<computer>…`), its update file (`latest.json`) and the web build
 (`OpenPres-Manager-web-<version>.zip`), which the server bundles. The installed program
 updates itself; it needs the `TAURI_SIGNING_PRIVATE_KEY` secret (the same key as the server's)
