@@ -1,4 +1,4 @@
-/** A language there can be a translation track in (the server's list). */
+/** A language a channel can be in (the server's list). */
 export interface TranslationLanguage {
   /** ISO 639-1: "es". */
   code: string;
@@ -15,8 +15,16 @@ export interface TranslationLanguage {
  */
 export type TranslationMode = "manual" | "automatic";
 
-/** One language's track: what phones hear in that language. */
+/**
+ * A translation channel: what phones list and listen to. The admin adds as many as needed
+ * (up to 16): two interpreters into one language, a channel for children…
+ */
 export interface TranslationTrack {
+  /** The key phones listen with. Empty for a new channel: the server gives it one. */
+  id: string;
+  /** What phones show ("Español", "English (2)"). */
+  name: string;
+  /** A language code from the server's list, or "" (another language). */
   language: string;
   /** Phones can listen while it's on. */
   on: boolean;
@@ -48,7 +56,12 @@ export interface TranslationView {
 
 /** What phones (and the viewer page) see: `/translation/tracks`. */
 export interface PublicTranslationTrack {
+  /** The key to listen with (older servers: none, `language` is the key). */
+  id?: string;
+  /** The key too, for apps that listened by language. */
   language: string;
+  /** The channel's language code ("" for another language). */
+  lang?: string;
   name: string;
   live: boolean;
   captions: boolean;

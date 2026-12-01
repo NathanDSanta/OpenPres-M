@@ -136,3 +136,100 @@
 .translation-phones p {
   margin: 0 0 10px;
 }
+
+.translation-intro {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.translation-intro h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.translation-intro p {
+  max-width: 560px;
+  margin: 0;
+}
+
+.translation-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+}
+
+.translation-name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.translation-name-input {
+  min-height: 32px;
+  padding: 4px 8px;
+  margin-left: -8px;
+  font-size: 16px;
+  font-weight: 600;
+  background: transparent;
+  border-color: transparent;
+}
+
+.translation-name-input:hover,
+.translation-name-input:focus {
+  background: var(--bg-input);
+  border-color: var(--border);
+}
+
+.translation-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.translation-head-actions .toggle-inline {
+  margin-right: 8px;
+}
+
+.translation-language {
+  max-width: 420px;
+}
+
+.icon-btn.danger:hover {
+  color: #ff8a8a;
+}
+
+.translation-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.translation-modes.compact {
+  grid-template-columns: 1fr 1fr;
+}
+
+.translation-modes.compact .translation-mode {
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 6px 10px;
+  text-align: center;
+}
+
+.translation-modes.compact .translation-mode strong {
+  font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  .translation-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .translation-head {
+    flex-wrap: wrap;
+  }
+}

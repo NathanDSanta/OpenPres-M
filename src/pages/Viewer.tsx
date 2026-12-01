@@ -38,7 +38,7 @@ interface ViewerInfo {
   buses: { n: number; name: string }[];
 }
 
-/** What a viewer hears: a bus ("3") or a translation track ("t:es"). */
+/** What a viewer hears: a bus ("3") or a translation channel, by its key ("t:es"). */
 type Sound = string;
 const trackSound = (language: string): Sound => `t:${language}`;
 const soundLanguage = (sound: Sound | null) => (sound?.startsWith("t:") ? sound.slice(2) : null);
@@ -222,7 +222,7 @@ function ViewerScreen() {
           options={[
             { value: "off", label: savedBus && bus === null ? `Off (tap to hear ${soundName(savedBus)})` : "No sound" },
             ...buses.map((b) => ({ value: String(b.n), label: b.name || `Bus ${b.n}`, hint: b.name && b.name !== `Bus ${b.n}` ? `bus ${b.n}` : undefined, group: tracks.length ? "Buses" : undefined })),
-            ...tracks.map((t) => ({ value: trackSound(t.language), label: t.name, hint: t.live ? "translation" : "translation · off", group: "Translation" })),
+            ...tracks.map((t) => ({ value: trackSound(t.id ?? t.language), label: t.name, hint: t.live ? "translation" : "translation · off", group: "Translation" })),
           ]}
           onChange={(v) => listen(v === "off" ? null : v)}
           className="viewer-select"
