@@ -9,6 +9,8 @@ export interface LiveSlide {
   index: number;
   group: string;
   text: string;
+  /** The slide's picture (media id), when it has one. */
+  image?: UUID | null;
 }
 
 export interface LivePresentationState {

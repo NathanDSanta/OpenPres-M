@@ -15,6 +15,8 @@ export type PresentationMetadata = Record<string, string>;
 
 export interface Slide {
   text: string;
+  /** A picture from the media library the slide shows (a page of an imported PDF or PowerPoint). */
+  image?: UUID | null;
 }
 export interface Group {
   name: string;
@@ -61,6 +63,7 @@ export interface FlatSlide {
   index: number;
   group: string;
   text: string;
+  image?: UUID | null;
 }
 export interface SlidesResponse {
   arrangement: string;

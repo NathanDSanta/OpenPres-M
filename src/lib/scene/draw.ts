@@ -27,6 +27,12 @@ export interface DrawInfo {
   services?: Service[];
   /** Keeps video players of different canvases separate. */
   videoScope: string;
+  /**
+   * Where a slide's picture goes: over the whole design (the slides and announcements
+   * layers, and slide thumbnails: the default) or in the box of the element that shows that
+   * slide's text (props, masks and other designs drawn over the screen).
+   */
+  slidePictures?: "full" | "box";
 }
 
 /** The Bible passage as a "slide", so lyric designs (slide text, title) show it too. */
@@ -251,6 +257,13 @@ export function drawElement(ctx: CanvasRenderingContext2D, el: Element, info: Dr
     ctx.restore();
   }
 
+  const picture = elementPicture(el, info);
+  if (picture) {
+    const img = getMediaImage(picture);
+    const p = el.padding;
+    if (img) drawFitted(ctx, img, "contain", x + p.left, y + p.top, Math.max(1, w - p.left - p.right), Math.max(1, h - p.top - p.bottom));
+  }
+
   if (el.text) {
     const text = joinLines(resolveText(el, info), el.text.style.join_lines);
     if (text) {
@@ -280,8 +293,27 @@ export function drawDesign(ctx: CanvasRenderingContext2D, design: Design, width:
   if (design.background.type !== "none" && !skipBackground) {
     paintFill(ctx, design.background, 0, 0, width, height, info, `bg:${design.id}`);
   }
+  // A picture slide fills the screen (fitted whole) on designs that show the slide.
+  const picture = info.slidePictures !== "box" ? info.slide?.current?.image : null;
+  if (picture && showsSlide(design)) {
+    const img = getMediaImage(picture);
+    if (img) drawFitted(ctx, img, "contain", 0, 0, width, height);
+  }
   for (const el of design.elements) drawElement(ctx, el, info);
   ctx.restore();
+}
+
+/** The design shows the current slide's text (a lyrics design, not a logo or a clock). */
+function showsSlide(design: Design): boolean {
+  return design.elements.some((e) => e.visible && e.text?.source.type === "slide" && e.text.source.field === "text" && e.text.source.scope === "current");
+}
+
+/** The picture of the slide an element shows the text of, when it is drawn in the element's box. */
+function elementPicture(el: Element, info: DrawInfo): string | null {
+  const source = el.text?.source;
+  if (info.slidePictures !== "box" || source?.type !== "slide" || source.field !== "text" || !info.slide) return null;
+  const slide = source.scope === "previous" ? info.slide.previous : source.scope === "next" ? info.slide.next : info.slide.current;
+  return slide?.image ?? null;
 }
 
 /** Where a look goes inside a target rectangle (its theme fitted, centred). */
@@ -381,8 +413,8 @@ function sceneLooks(scene: RenderScene, base: DrawInfo): { look: Look; info: Dra
   }
   if (layers.announcements) out.push({ look: layers.announcements.look ?? DEFAULT_LOOK, info: { ...base, slide: layers.announcements.slide } });
   const slide = layers.slides?.slide ?? null;
-  for (const look of layers.props) out.push({ look, info: { ...base, slide } });
-  if (scene.mask) out.push({ look: scene.mask, info: { ...base, slide } });
+  for (const look of layers.props) out.push({ look, info: { ...base, slide, slidePictures: "box" } });
+  if (scene.mask) out.push({ look: scene.mask, info: { ...base, slide, slidePictures: "box" } });
   return out;
 }
 
