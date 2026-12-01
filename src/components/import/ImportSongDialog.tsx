@@ -64,7 +64,6 @@ type EntryResult = (BuildResult & { pictures?: undefined }) | PicturesResult;
 type Outcome =
   | { kind: "imported" }
   | { kind: "pictures"; folder: string; pages: number }
-  | { kind: "skipped"; reason: string }
   | { kind: "review"; reason: string; saved: string | null; error?: string }
   | { kind: "failed"; reason: string };
 
@@ -77,6 +76,20 @@ const normalizeTitle = (t: string) =>
     .replace(/\p{M}/gu, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
+
+/** A song's first lines, to tell whether two songs with the same title are the same song. */
+function firstLines(texts: string[]): string[] {
+  return texts
+    .flatMap((t) => t.split("\n"))
+    .map((l) => normalizeTitle(l).replace(/^\d+\s+/, ""))
+    .filter(Boolean)
+    .slice(0, 4);
+}
+
+const sameLines = (a: string[], b: string[]) => a.length > 0 && a.length === b.length && a.every((line, i) => line === b[i]);
+
+/** Another song with the same title: in the library, or earlier in this import. */
+type SameTitle = { in: "library"; ids: string[] } | { in: "import"; index: number };
 
 function entryLabel(entry: Entry) {
   return entry.total > 1 ? `${entry.source.fileName} · ${entry.index + 1} of ${entry.total}` : entry.source.fileName;
@@ -126,7 +139,11 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
   const [songTemplates, setSongTemplates] = useState<Map<string, string>>(new Map());
   const [converter, setConverter] = useState<ConverterInfo | null>(null);
   const [theme, setTheme] = useState<Theme | null>(null);
-  const [existing, setExisting] = useState<Set<string>>(new Set());
+  /** The library's songs by title (normalized). */
+  const [existing, setExisting] = useState<Map<string, string[]>>(new Map());
+  /** The first lines of library songs with a title an imported song has too (null: unreadable). */
+  const [libraryLines, setLibraryLines] = useState<Map<string, string[] | null>>(new Map());
+  const asked = useRef(new Set<string>());
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState<{ done: number; total: number } | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number; detail?: string } | null>(null);
@@ -174,14 +191,19 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
       .catch(() => change({ themeId: "", designId: "" }));
   }, [choices.themeId]);
 
-  // Titles already in the library, to leave those songs out.
+  // Titles already in the library: a song with one of them gets a number.
   useEffect(() => {
     if (!choices.libraryId) return;
     let cancelled = false;
     void libraryApi
       .listPresentations(choices.libraryId)
-      .then((list) => !cancelled && setExisting(new Set(list.map((p) => normalizeTitle(p.title)))))
-      .catch(() => !cancelled && setExisting(new Set()));
+      .then((list) => {
+        if (cancelled) return;
+        const byTitle = new Map<string, string[]>();
+        for (const p of list) byTitle.set(normalizeTitle(p.title), [...(byTitle.get(normalizeTitle(p.title)) ?? []), p.id]);
+        setExisting(byTitle);
+      })
+      .catch(() => !cancelled && setExisting(new Map()));
     return () => {
       cancelled = true;
     };
@@ -238,31 +260,86 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
     });
   }, [entries, choices, templates, auto, songTemplates, converter]);
 
-  const titleOf = (i: number) => {
-    const r = results[i];
-    return (entries[i]?.title ?? (r?.ok ? r.title : "")).trim();
-  };
-  const batch = entries.length > 1;
-  const hasDocs = sources.some((s) => s.doc);
-  // Songs to leave out: the title is in the library already, or earlier in this import.
-  const duplicates = useMemo(() => {
-    const out = new Map<number, string>();
-    if (!batch || !choices.skipExisting) return out;
-    const seen = new Map<string, number>();
+  // A title the library (or an earlier song of this import) has already: both are kept, this
+  // one gets a number, "Title (2)". A title the user typed is kept as typed.
+  const named = useMemo(() => {
+    const titles = new Map<number, string>();
+    const same = new Map<number, SameTitle>();
+    const taken = new Set(existing.keys());
+    const first = new Map<string, number>();
     entries.forEach((entry, i) => {
       const r = results[i];
       if (!r?.ok) return;
-      const title = normalizeTitle((entry.title ?? r.title).trim());
-      if (existing.has(title)) out.set(i, "Already in the library");
-      else if (seen.has(title)) out.set(i, `Same title as ${entryLabel(entries[seen.get(title)!])}`);
-      else seen.set(title, i);
+      const base = (entry.title ?? r.title).trim();
+      const key = normalizeTitle(base);
+      const inLibrary = existing.get(key);
+      const earlier = first.get(key);
+      if (inLibrary?.length) {
+        // Its numbered versions too ("Title (2)"): one of them may be this very song.
+        const ids = [...existing].flatMap(([title, list]) => (title === key || (title.startsWith(`${key} `) && /^\d+$/.test(title.slice(key.length + 1))) ? list : []));
+        same.set(i, { in: "library", ids });
+      }
+      else if (earlier != null) same.set(i, { in: "import", index: earlier });
+      else first.set(key, i);
+      let title = base;
+      if (taken.has(key) && entry.title == null) {
+        for (let n = 2; ; n++) {
+          if (taken.has(normalizeTitle(`${base} (${n})`))) continue;
+          title = `${base} (${n})`;
+          break;
+        }
+      }
+      taken.add(normalizeTitle(title));
+      titles.set(i, title);
     });
-    return out;
-  }, [batch, choices.skipExisting, entries, results, existing]);
-  const isExisting = (i: number) => duplicates.has(i);
-  const readyCount = entries.filter((_, i) => results[i]?.ok && !isExisting(i)).length;
+    return { titles, same };
+  }, [entries, results, existing]);
+
+  const titleOf = (i: number) => {
+    const r = results[i];
+    return (named.titles.get(i) ?? entries[i]?.title ?? (r?.ok ? r.title : "")).trim();
+  };
+
+  // The first lines of the library songs with the same title, to compare the lyrics.
+  useEffect(() => {
+    for (const same of named.same.values()) {
+      if (same.in !== "library") continue;
+      for (const id of same.ids) {
+        if (asked.current.has(id)) continue;
+        asked.current.add(id);
+        void libraryApi
+          .getSlides(id)
+          .then((r) => firstLines(r.slides.map((slide) => slide.text)))
+          .catch(() => null)
+          .then((lines) => setLibraryLines((map) => new Map(map).set(id, lines)));
+      }
+    }
+  }, [named]);
+
+  /** "Same title in the library, other lyrics"… for a song that got a number (or typed a taken title). */
+  const sameTitleNote = (i: number): string | null => {
+    const same = named.same.get(i);
+    const r = results[i];
+    if (!same || !r?.ok) return null;
+    const mine = r.pictures ? undefined : firstLines(r.groups.flatMap((g) => g.slides.map((slide) => slide.text)));
+    let theirs: (string[] | null | undefined)[];
+    if (same.in === "library") theirs = same.ids.map((id) => libraryLines.get(id));
+    else {
+      const other = results[same.index];
+      theirs = [other?.ok && !other.pictures ? firstLines(other.groups.flatMap((g) => g.slides.map((slide) => slide.text))) : undefined];
+    }
+    // The same lyrics as any of them; other lyrics once all could be read.
+    const lyrics = !mine ? null : theirs.some((t) => t && sameLines(mine, t)) ? "same" : theirs.every((t) => t) ? "other" : null;
+    const where = same.in === "library" ? "in the library" : `as ${entryLabel(entries[same.index])}`;
+    const note = lyrics === "same" ? `Same title and lyrics ${where}` : lyrics === "other" ? `Same title ${where}, other lyrics` : `Same title ${where}`;
+    return entries[i]?.title != null ? `${note} (kept as typed)` : note;
+  };
+
+  const batch = entries.length > 1;
+  const hasDocs = sources.some((s) => s.doc);
+  const readyCount = entries.filter((_, i) => results[i]?.ok).length;
   const problemCount = results.filter((r) => !r.ok).length;
-  const existingCount = duplicates.size;
+  const numberedCount = [...named.same.keys()].filter((i) => entries[i]?.title == null).length;
 
   const setMapValue = (set: typeof setEdits, key: string, value: string) =>
     set((map) => {
@@ -396,8 +473,6 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
       const result = results[i];
       if (!result.ok) {
         problems.push({ entry, reason: result.reason });
-      } else if (isExisting(i)) {
-        done.set(entry.key, { kind: "skipped", reason: `${duplicates.get(i)}.` });
       } else if (result.pictures) {
         try {
           const made = await importPictures(entry, titleOf(i), (detail) => setProgress({ done: i, total, detail }));
@@ -579,7 +654,7 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
             <ul className="import-done-list">
               {problems.map(({ entry, outcome }) => (
                 <li key={entry.key}>
-                  {outcome?.kind === "skipped" ? <CopyCheck size={14} /> : <AlertTriangle size={14} />}
+                  <AlertTriangle size={14} />
                   <span className="import-done-name">{entryLabel(entry)}</span>
                   <span className="muted small">
                     {outcome?.kind === "review"
@@ -631,8 +706,8 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
           ) : batch ? (
             <span className="import-footer-note">
               {problemCount > 0 && `${problemCount} to review (saved on the server, not imported)`}
-              {problemCount > 0 && existingCount > 0 && " · "}
-              {existingCount > 0 && `${existingCount} left out (same title)`}
+              {problemCount > 0 && numberedCount > 0 && " · "}
+              {numberedCount > 0 && `${numberedCount} with a number (same title)`}
             </span>
           ) : (
             <span className="import-footer-note" />
@@ -648,11 +723,12 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
       }
     >
       <div className={`import-layout${dragging ? " dragging" : ""}`} {...dropZone}>
-        <ImportSettings choices={choices} onChange={change} libraries={libraries} playlists={playlists} templates={templates} batch={batch} docs={hasDocs} converter={converter} songs={entries.some((e) => e.kind === "song")}>
+        <ImportSettings choices={choices} onChange={change} libraries={libraries} playlists={playlists} templates={templates} docs={hasDocs} converter={converter} songs={entries.some((e) => e.kind === "song")}>
           {!batch && (
             <div className="field">
               <label>Title</label>
-              <input className="input" value={entry?.title ?? (result.ok ? result.title : "")} onChange={(e) => entry && setMapValue(setTitles, entry.key, e.target.value)} />
+              <input className="input" value={entry?.title ?? (result.ok ? titleOf(current) : "")} onChange={(e) => entry && setMapValue(setTitles, entry.key, e.target.value)} />
+              {sameTitleNote(current) && <span className="import-same-title small">{sameTitleNote(current)}.</span>}
             </div>
           )}
         </ImportSettings>
@@ -661,34 +737,35 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
             <div className="import-list" role="listbox" aria-label="Songs">
               {entries.map((it, i) => {
                 const r = results[i];
-                const already = isExisting(i);
+                const note = sameTitleNote(i);
                 return (
                   <div
                     key={it.key}
                     role="option"
                     aria-selected={i === current}
-                    className={`import-row${i === current ? " selected" : ""}${!r.ok ? " problem" : ""}${already ? " existing" : ""}`}
+                    className={`import-row${i === current ? " selected" : ""}${!r.ok ? " problem" : ""}${note ? " numbered" : ""}`}
                     onClick={() => setSelected(i)}
                   >
                     <span className="import-row-icon">
-                      {!r.ok ? <AlertTriangle size={15} /> : already ? <CopyCheck size={15} /> : r.pictures ? <Images size={15} /> : <CheckCircle2 size={15} />}
+                      {!r.ok ? <AlertTriangle size={15} /> : note ? <CopyCheck size={15} /> : r.pictures ? <Images size={15} /> : <CheckCircle2 size={15} />}
                     </span>
                     <span className="import-row-title">
                       <input
                         className="input input-small"
-                        value={it.title ?? (r.ok ? r.title : "")}
+                        value={it.title ?? (r.ok ? titleOf(i) : "")}
                         placeholder={r.ok ? "" : "Not imported"}
                         disabled={!r.ok}
                         onFocus={() => setSelected(i)}
                         onChange={(e) => setMapValue(setTitles, it.key, e.target.value)}
                       />
-                      <span className="muted small">{entryLabel(it)}</span>
+                      <span className="muted small" title={note ?? undefined}>
+                        {entryLabel(it)}
+                        {note && <span className="import-same-title"> · {note}</span>}
+                      </span>
                     </span>
                     <span className="import-row-info small">
                       {!r.ok ? (
                         r.reason
-                      ) : already ? (
-                        duplicates.get(i)
                       ) : r.pictures ? (
                         <>
                           {r.pages ? `${r.pages} picture slides` : "Picture slides"}
