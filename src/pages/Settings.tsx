@@ -13,13 +13,14 @@ import Keybindings from "@/components/settings/Keybindings";
 import BibleSettingsPanel from "@/components/settings/BibleSettings";
 import SystemInfo from "@/components/settings/SystemInfo";
 import { templateNames } from "@/lib/import/text";
+import { SHAPES, SHAPE_EXAMPLES, SHAPE_LABELS } from "@/lib/import/units";
 import { useAutosave, saveLabel } from "@/hooks/useAutosave";
 import ViewerAccess from "@/components/settings/ViewerAccess";
 import { groupNames, shadeOf } from "@/lib/groups";
 import { newId } from "@/lib/scene/defaults";
 import { useApp } from "@/state/AppContext";
 import { notify, notifyError } from "@/state/Dialogs";
-import { LAYER_KINDS, LAYER_LABELS, PROPS_SHOWN_LABELS, type ClearGroup, type ClearLayer, type DesignRef, type GroupClass, type ImportTemplate, type LayerKind, type LayerToggles, type ScreenPreset, type ThemeKind } from "@/types";
+import { LAYER_KINDS, LAYER_LABELS, PROPS_SHOWN_LABELS, type ClearGroup, type ClearLayer, type DesignRef, type GroupClass, type AutoTemplates, type ImportTemplate, type LayerKind, type LayerToggles, type ScreenPreset, type ThemeKind } from "@/types";
 import { DesignPicker } from "@/components/pickers/pickers";
 import MacrosTab from "@/components/settings/Macros";
 import "@/styles/Settings.css";
@@ -320,15 +321,47 @@ const list = (s: string) =>
 
 function TemplatesTab() {
   const { data } = useLive(() => systemApi.getTemplates());
-  const [draft, setDraft] = useState<ImportTemplate[] | null>(null);
+  const [file, setFile] = useState<{ templates: ImportTemplate[]; auto: AutoTemplates | null } | null>(null);
   useEffect(() => {
-    if (data && draft === null) setDraft(data.templates);
-  }, [data, draft]);
-  const state = useAutosave("templates", draft, (templates) => systemApi.saveTemplates({ templates }));
-  if (!draft) return <div className="empty">Loading…</div>;
+    if (data && file === null) setFile({ templates: data.templates, auto: data.auto ?? null });
+  }, [data, file]);
+  const state = useAutosave("templates", file, (f) => systemApi.saveTemplates(f.auto ? f : { templates: f.templates }));
+  if (!file) return <div className="empty">Loading…</div>;
+  const draft = file.templates;
+  const setDraft = (templates: ImportTemplate[]) => setFile({ ...file, templates });
   const update = (i: number, patch: Partial<ImportTemplate>) => setDraft(draft.map((t, j) => (j === i ? { ...t, ...patch } : t)));
+  const auto = file.auto;
   return (
     <div className="settings-stack">
+      {auto && (
+        <section className="card">
+          <h2 className="card-title">
+            Automatic choice
+            <div className="page-actions">
+              <SaveState state={state} />
+            </div>
+          </h2>
+          <p className="muted small">
+            When songs are imported with “Groups: Automatic”, their numbers (<code>1.</code>, <code>2.</code>, <code>R.</code> for the chorus) show how each one is built,
+            and it gets the template chosen here. Without a template the import names them itself: Verse 1, Chorus, Verse 2…
+          </p>
+          <div className="auto-templates">
+            {SHAPES.map((shape) => (
+              <div key={shape} className="auto-template">
+                <div>
+                  <strong>{SHAPE_LABELS[shape]}</strong>
+                  <span className="muted small">{SHAPE_EXAMPLES[shape]}</span>
+                </div>
+                <Select
+                  value={auto[shape] ?? ""}
+                  onChange={(id) => setFile({ ...file, auto: { ...auto, [shape]: id || null } })}
+                  options={[{ value: "", label: "No template (Verse 1, Chorus…)" }, ...draft.map((t) => ({ value: t.id, label: t.name }))]}
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="card">
         <h2 className="card-title">
           Import group templates
@@ -340,7 +373,8 @@ function TemplatesTab() {
           </div>
         </h2>
         <p className="muted small">
-          When importing a song, paragraph 1 gets the first name, paragraph 2 the second, and so on: first the “once” names, then the “repeat” names over and over. <code>{"{n}"}</code> counts the repetitions, starting at “Start”.
+          When importing a song, its first part (verse or chorus, as the numbers show) gets the first name, the second part the second, and so on: first the “once”
+          names, then the “repeat” names over and over. <code>{"{n}"}</code> counts the repetitions, starting at “Start”. A chorus sung again keeps its name.
         </p>
         <div className="templates">
           {draft.map((t, i) => (
@@ -370,7 +404,16 @@ function TemplatesTab() {
                   </span>
                 ))}
                 <span className="muted small">…</span>
-                <button className="icon-btn" onClick={() => setDraft(draft.filter((_, j) => j !== i))} title="Delete">
+                <button
+                  className="icon-btn"
+                  onClick={() =>
+                    setFile({
+                      templates: draft.filter((_, j) => j !== i),
+                      auto: auto && (Object.fromEntries(Object.entries(auto).map(([k, id]) => [k, id === t.id ? null : id])) as unknown as AutoTemplates),
+                    })
+                  }
+                  title="Delete"
+                >
                   <Trash2 size={13} />
                 </button>
               </div>

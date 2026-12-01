@@ -63,8 +63,22 @@ export interface ImportTemplate {
   start: number;
 }
 
+/** The template the import uses by itself for each shape of song (null: "Verse 1", "Chorus"…). */
+export interface AutoTemplates {
+  /** Only verses (1., 2., 3.), no chorus. */
+  verses: string | null;
+  /** The chorus comes second, after verse 1. */
+  chorus_second: string | null;
+  /** Every verse has its own chorus. */
+  chorus_each: string | null;
+  /** Anything else. */
+  other: string | null;
+}
+
 export interface TemplatesFile {
   templates: ImportTemplate[];
+  /** Older servers don't have it. */
+  auto?: AutoTemplates | null;
 }
 
 /** A song the import couldn't read, kept on the server to be added by hand. */

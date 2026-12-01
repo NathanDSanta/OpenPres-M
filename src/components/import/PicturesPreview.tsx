@@ -56,7 +56,7 @@ export default function PicturesPreview({ pdf, converting }: { pdf: () => Promis
           ? converting
             ? `Turning the slides into pictures with ${converting}…`
             : "Reading the pages…"
-          : `${total} page${total === 1 ? "" : "s"} become pictures in a new Media folder, shown one by one with next and previous.${total > PREVIEW_PAGES ? ` The first ${PREVIEW_PAGES} are shown here.` : ""}`}
+          : `${total} page${total === 1 ? "" : "s"} become the slides of a presentation, each showing the page as it looks.${total > PREVIEW_PAGES ? ` The first ${PREVIEW_PAGES} are shown here.` : ""}`}
       </p>
       <div className="import-pictures">
         {pages.map((url, i) => (

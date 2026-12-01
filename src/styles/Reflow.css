@@ -163,3 +163,19 @@
     overflow-y: auto;
   }
 }
+
+.reflow-slide.picture {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.reflow-picture {
+  width: 220px;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #000;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
