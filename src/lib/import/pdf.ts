@@ -80,20 +80,11 @@ export async function pageText(doc: PDFDocumentProxy, n: number): Promise<string
   return out.join("\n");
 }
 
-/** Whether a page draws pictures (photos, scans, drawings saved as images). */
-export async function pageHasPictures(doc: PDFDocumentProxy, n: number): Promise<boolean> {
-  const lib = await pdfjs();
-  const page = await doc.getPage(n);
-  const ops = await page.getOperatorList();
-  const images = new Set([lib.OPS.paintImageXObject, lib.OPS.paintInlineImageXObject, lib.OPS.paintImageXObjectRepeat, lib.OPS.paintImageMaskXObject]);
-  return ops.fnArray.some((fn) => images.has(fn));
-}
-
 export interface PdfInfo {
   pages: number;
   /** The pages' text, separated by blank lines. */
   text: string;
-  /** Pages with pictures. */
+  /** Pages with pictures (not counted: reading the drawing of every page is slow). */
   pictures: number;
 }
 
@@ -101,12 +92,8 @@ export async function readPdf(data: Uint8Array): Promise<PdfInfo> {
   const doc = await openPdf(data);
   try {
     const texts: string[] = [];
-    let pictures = 0;
-    for (let n = 1; n <= doc.numPages; n++) {
-      texts.push(await pageText(doc, n));
-      if (await pageHasPictures(doc, n)) pictures += 1;
-    }
-    return { pages: doc.numPages, text: texts.filter((t) => t.trim()).join("\n\n"), pictures };
+    for (let n = 1; n <= doc.numPages; n++) texts.push(await pageText(doc, n));
+    return { pages: doc.numPages, text: texts.filter((t) => t.trim()).join("\n\n"), pictures: 0 };
   } finally {
     void doc.loadingTask.destroy();
   }
