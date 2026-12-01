@@ -3,9 +3,11 @@ import { AlertTriangle, CheckCircle2, ClipboardPaste, CopyCheck, FileText, Folde
 import Modal from "@/components/ui/Modal";
 import { libraryApi, markChanged, mediaApi, playlistApi, systemApi, themesApi } from "@/api";
 import { buildImport, METHOD_LABELS, type BuildResult } from "@/lib/import/build";
+import { SHAPE_LABELS } from "@/lib/import/units";
+import Select from "@/components/ui/Select";
 import { cleanTitle, splitSongs } from "@/lib/import/song";
 import { IMPORT_ACCEPT, readSource, type DocInfo } from "@/lib/import/sources";
-import type { ConverterInfo, ImportTemplate, Library, Playlist, Theme } from "@/types";
+import type { AutoTemplates, ConverterInfo, ImportTemplate, Library, Playlist, Theme } from "@/types";
 import ImportSettings, { loadChoices, saveChoices, type DocMode, type ImportChoices } from "./ImportSettings";
 import PicturesPreview from "./PicturesPreview";
 import SongPreview, { shortName } from "./SongPreview";
@@ -115,6 +117,9 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
   const [libraries, setLibraries] = useState<Library[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [templates, setTemplates] = useState<ImportTemplate[]>([]);
+  const [auto, setAuto] = useState<AutoTemplates | null>(null);
+  /** A template chosen for one song (its key), over the one for all. */
+  const [songTemplates, setSongTemplates] = useState<Map<string, string>>(new Map());
   const [converter, setConverter] = useState<ConverterInfo | null>(null);
   const [theme, setTheme] = useState<Theme | null>(null);
   const [existing, setExisting] = useState<Set<string>>(new Set());
@@ -136,10 +141,11 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
         setLibraries(libs);
         setPlaylists(pls);
         setTemplates(tpl.templates);
+        setAuto(tpl.auto ?? null);
         setChoices((c) => ({
           ...c,
           libraryId: libs.some((l) => l.id === c.libraryId) ? c.libraryId : libs[0]?.id ?? "",
-          template: c.template === "auto" || c.template === "none" || tpl.templates.some((t) => t.id === c.template) ? c.template : "auto",
+          template: ["auto", "builtin", "none"].includes(c.template) || tpl.templates.some((t) => t.id === c.template) ? c.template : "auto",
         }));
       })
       .catch((err) => setError(errorText(err)));
@@ -204,7 +210,7 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
   // Each song is read again only when its text or the choices change (not on every title key).
   const cache = useRef(new Map<string, { text: string; key: string; result: BuildResult }>());
   const results = useMemo<EntryResult[]>(() => {
-    const key = JSON.stringify([choices.template, choices.split, choices.stripMarkers, choices.titleFrom, choices.sungOrder, templates]);
+    const shared = JSON.stringify([choices.split, choices.stripMarkers, choices.titleFrom, choices.sungOrder, templates, auto]);
     return entries.map((entry): EntryResult => {
       const { source } = entry;
       if (source.readError) return { ok: false, reason: source.readError };
@@ -215,14 +221,16 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
         return { ok: true, pictures: true, title: fileTitle(source.fileName), pages: source.doc?.pages ?? 0 };
       }
       if (!entry.text.trim() && source.doc) return { ok: false, reason: "No text was found in this file. Import it as picture slides." };
+      const template = songTemplates.get(entry.key) ?? choices.template;
+      const key = `${template}|${shared}`;
       const hit = cache.current.get(entry.key);
       if (hit && hit.text === entry.text && hit.key === key) return hit.result;
-      const options = { ...choices, plainName: source.doc ? "Slide" : undefined };
+      const options = { ...choices, template, auto, plainName: source.doc ? "Slide" : undefined };
       const result = buildImport(entry.text, options, templates, source.file ? source.fileName : undefined);
       cache.current.set(entry.key, { text: entry.text, key, result });
       return result;
     });
-  }, [entries, choices, templates, converter]);
+  }, [entries, choices, templates, auto, songTemplates, converter]);
 
   const titleOf = (i: number) => {
     const r = results[i];
@@ -314,6 +322,7 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
     setSources([]);
     setEdits(new Map());
     setTitles(new Map());
+    setSongTemplates(new Map());
     setOutcomes(new Map());
     splits.current.clear();
     pdfs.current.clear();
@@ -682,7 +691,10 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
                       ) : (
                         <>
                           <span className="import-row-groups">{(r.order ?? r.groups.map((g) => g.name)).map(shortName).join(" ")}</span>
-                          <span className="muted"> · {METHOD_LABELS[r.method]}</span>
+                          <span className="muted" title={`Read by ${METHOD_LABELS[r.method]}: ${SHAPE_LABELS[r.shape].toLowerCase()}`}>
+                            {" "}
+                            · {r.template ? r.template.name : r.groups.length === 1 && r.groups[0].name === "Slides" ? "one group" : "own names"}
+                          </span>
                         </>
                       )}
                     </span>
@@ -700,7 +712,33 @@ export default function ImportSongDialog({ onClose }: { onClose: () => void }) {
               />
             ) : entry ? (
               <>
-                {!batch && result.ok && !result.pictures && <p className="muted small import-method">Groups found by {METHOD_LABELS[result.method]}.</p>}
+                {result.ok && !result.pictures && (
+                  <div className="import-song-template">
+                    <span className="muted small">
+                      Read by {METHOD_LABELS[result.method]}: <strong>{SHAPE_LABELS[result.shape].toLowerCase()}</strong>.
+                    </span>
+                    <Select
+                      small
+                      value={songTemplates.get(entry.key) ?? ""}
+                      onChange={(v) =>
+                        setSongTemplates((map) => {
+                          const next = new Map(map);
+                          if (v) next.set(entry.key, v);
+                          else next.delete(entry.key);
+                          return next;
+                        })
+                      }
+                      options={[
+                        { value: "", label: `As for all${result.template ? ` (${result.template.name})` : ""}` },
+                        { value: "auto", label: "The admin's template for its shape" },
+                        { value: "builtin", label: "Own names (Verse 1, Chorus…)" },
+                        { value: "none", label: "One group" },
+                        ...templates.map((t) => ({ value: t.id, label: t.name })),
+                      ]}
+                      title="Template for this song"
+                    />
+                  </div>
+                )}
                 <SongPreview result={result.ok && result.pictures ? { ok: false, reason: "" } : (result as BuildResult)} title={titleOf(current)} theme={theme} designId={choices.designId} batch={batch} />
                 {!entry.source.readError && entry.kind === "song" && (
                   <details className="import-text-details" key={entry.key}>

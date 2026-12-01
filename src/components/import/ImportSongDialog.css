@@ -385,3 +385,18 @@
   color: var(--text-muted);
   background: var(--bg-card);
 }
+
+.import-song-template {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.import-song-template .select-trigger {
+  flex: 0 1 320px;
+  width: auto;
+  min-width: 220px;
+}

@@ -132,15 +132,18 @@ export default function ImportSettings({
               value={choices.template}
               onChange={(template) => onChange({ template })}
               options={[
-                { value: "auto", label: "Automatic" },
+                { value: "auto", label: "Automatic (the admin's template)" },
+                { value: "builtin", label: "Own names (Verse 1, Chorus…)" },
                 { value: "none", label: "One group" },
                 ...templates.map((t) => ({ value: t.id, label: t.name })),
               ]}
             />
             <span className="muted small">
               {automatic
-                ? "By the verse numbers (1., 2., R. for the chorus) when the text has them, else a paragraph that comes back is the chorus."
-                : "Templates are edited in Settings → Import templates."}
+                ? "The numbers (1., 2., R. for the chorus) show how each song is built; it gets the template the admin chose for that in Settings → Import templates."
+                : choices.template === "builtin"
+                  ? "Verse 1, Verse 2, Chorus… by the numbers (or a paragraph that comes back is the chorus)."
+                  : "The verses and choruses (by their numbers) are named in order by this template."}
             </span>
           </div>
           <div className="field">
@@ -153,7 +156,7 @@ export default function ImportSettings({
           </div>
           <div className="import-toggles">
             <ToggleRow label="Remove the verse numbers" hint="“1.”, “2.”, “R.” don't show on the slides" checked={choices.stripMarkers} onChange={(stripMarkers) => onChange({ stripMarkers })} />
-            {automatic && (
+            {choices.template !== "none" && (
               <ToggleRow label="Add the sung order" hint="An arrangement with the chorus after every verse" checked={choices.sungOrder} onChange={(sungOrder) => onChange({ sungOrder })} />
             )}
           </div>
