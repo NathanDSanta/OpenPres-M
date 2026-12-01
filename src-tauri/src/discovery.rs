@@ -54,7 +54,11 @@ impl Browser {
                                     FoundServer {
                                         id: text("id"),
                                         name: text("name"),
-                                        host: info.get_hostname().trim_end_matches('.').to_string(),
+                                        // The computer's name (servers since 0.11 announce a host
+                                        // name of their own, openpres-<id>.local).
+                                        host: Some(text("computer"))
+                                            .filter(|c| !c.is_empty())
+                                            .unwrap_or_else(|| info.get_hostname().trim_end_matches('.').trim_end_matches(".local").to_string()),
                                         addresses,
                                         port: info.get_port(),
                                         power: text("power"),
