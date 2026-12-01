@@ -1,4 +1,4 @@
-import { docxToText } from "./docx";
+import { readDocx } from "./docx";
 import { readPptx } from "./pptx";
 
 /** The files the import window accepts (the file picker's filter). */
@@ -45,6 +45,8 @@ export interface DocInfo {
 
 export interface SourceRead {
   text: string;
+  /** Word files: how each line of `text` looks (a chorus is often typed differently). */
+  looks?: string[];
   doc?: DocInfo;
 }
 
@@ -58,7 +60,7 @@ export async function readSource(file: File): Promise<SourceRead> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   switch (kind) {
     case "word":
-      return { text: docxToText(bytes) };
+      return readDocx(bytes);
     case "pdf": {
       const { readPdf } = await import("./pdf");
       const info = await readPdf(bytes);

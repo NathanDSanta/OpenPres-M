@@ -16,7 +16,6 @@ export interface ImportChoices extends ImportOptions {
   themeId: string;
   designId: string;
   /** Batch imports: leave out songs whose title is already in the library. */
-  skipExisting: boolean;
   docMode: DocMode;
 }
 
@@ -32,7 +31,6 @@ export const DEFAULT_CHOICES: ImportChoices = {
   stripMarkers: true,
   titleFrom: "verse",
   sungOrder: true,
-  skipExisting: true,
   docMode: "pictures",
 };
 
@@ -62,7 +60,6 @@ export default function ImportSettings({
   libraries,
   playlists,
   templates,
-  batch,
   docs,
   converter,
   songs = true,
@@ -73,7 +70,6 @@ export default function ImportSettings({
   libraries: Library[];
   playlists: Playlist[];
   templates: ImportTemplate[];
-  batch?: boolean;
   /** PDF or PowerPoint files are in the list. */
   docs?: boolean;
   converter?: ConverterInfo | null;
@@ -161,11 +157,6 @@ export default function ImportSettings({
             )}
           </div>
         </>
-      )}
-      {batch && (
-        <div className="import-toggles">
-          <ToggleRow label="Skip what's already there" hint="Same title in the library or in this import" checked={choices.skipExisting} onChange={(skipExisting) => onChange({ skipExisting })} />
-        </div>
       )}
     </aside>
   );

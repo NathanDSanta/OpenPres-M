@@ -129,8 +129,8 @@
   color: #ffb35c;
 }
 
-.import-row.existing .import-row-icon {
-  color: var(--text-muted);
+.import-row.numbered .import-row-icon {
+  color: #ffc98a;
 }
 
 .import-row-title {
@@ -167,10 +167,6 @@
 .import-row.problem .import-row-info {
   color: #ffc98a;
   white-space: normal;
-}
-
-.import-row.existing .import-row-info {
-  color: var(--text-muted);
 }
 
 .import-row-groups {
@@ -399,4 +395,13 @@
   flex: 0 1 320px;
   width: auto;
   min-width: 220px;
+}
+
+/* A title the library or this import has already: the song gets a number. */
+.import-same-title {
+  color: #ffc98a;
+}
+span.import-same-title.small {
+  display: block;
+  margin-top: 4px;
 }
