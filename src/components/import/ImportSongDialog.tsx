@@ -13,8 +13,8 @@ import PicturesPreview from "./PicturesPreview";
 import SongPreview, { shortName } from "./SongPreview";
 import "./ImportSongDialog.css";
 
-/** The arrangement that repeats the chorus after every verse. */
-const SUNG_ORDER = "Sung order";
+/** The arrangement that repeats the chorus after every verse ("main", like a new arrangement in the editor). */
+const SUNG_ORDER = "main";
 /** Pages are drawn to fit a 1080p screen. */
 const PICTURE_SIZE = { width: 1920, height: 1080 };
 /** The group of a picture presentation. */
