@@ -23,11 +23,11 @@ export function lookForSlide(theme: Theme | null, presentation: Presentation | n
 
 export function slideState(
   title: string,
-  slides: { group: string; text: string }[],
+  slides: { group: string; text: string; image?: string | null }[],
   index: number,
   presentationId = "preview",
 ): LivePresentationState {
-  const at = (i: number) => (slides[i] ? { index: i, group: slides[i].group, text: slides[i].text } : null);
+  const at = (i: number) => (slides[i] ? { index: i, group: slides[i].group, text: slides[i].text, image: slides[i].image ?? null } : null);
   return {
     presentation_id: presentationId,
     title,

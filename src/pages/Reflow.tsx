@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import Select from "@/components/ui/Select";
 import { Search } from "lucide-react";
 import { libraryApi, markChanged, useLive } from "@/api";
+import { mediaUrl } from "@/api/server";
 import { usePresentationTheme } from "@/hooks/usePresentationTheme";
 import PresentationPreview from "@/components/songs/PresentationPreview";
 import { groupColor } from "@/lib/groups";
@@ -17,10 +18,12 @@ interface Block {
   key: string;
   group: string;
   text: string;
+  /** The slide's picture (kept as it is: only the text is edited here). */
+  image?: string | null;
 }
 
 const toBlocks = (p: Presentation): Block[] =>
-  p.groups.flatMap((g) => g.slides.map((s) => ({ key: newId(), group: g.name, text: s.text })));
+  p.groups.flatMap((g) => g.slides.map((s) => ({ key: newId(), group: g.name, text: s.text, image: s.image ?? null })));
 
 /** Rebuilds groups in order; empty slides are skipped (the file format has none). */
 function toGroups(blocks: Block[]): Group[] {
@@ -32,7 +35,8 @@ function toGroups(blocks: Block[]): Group[] {
       group = { name: block.group, slides: [] };
       groups.push(group);
     }
-    if (text.trim()) group.slides.push({ text });
+    if (block.image) group.slides.push({ text: text.trim() ? text : "", image: block.image });
+    else if (text.trim()) group.slides.push({ text });
   }
   return groups.filter((g) => g.slides.length > 0);
 }
@@ -116,7 +120,8 @@ function SlideText({
     el.style.height = `${el.scrollHeight}px`;
   }, [block.text]);
   return (
-    <div className={`reflow-slide${first ? " first" : ""}`} style={{ ["--group-color" as string]: color }}>
+    <div className={`reflow-slide${first ? " first" : ""}${block.image ? " picture" : ""}`} style={{ ["--group-color" as string]: color }}>
+      {block.image && <img className="reflow-picture" src={mediaUrl(block.image)} alt="The slide's picture" />}
       <textarea
         ref={(el) => {
           ref.current = el;
@@ -128,7 +133,7 @@ function SlideText({
         spellCheck
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
-        placeholder="Empty slide (type text, or Backspace to merge)"
+        placeholder={block.image ? "Picture slide (text here shows on top of it)" : "Empty slide (type text, or Backspace to merge)"}
       />
     </div>
   );
@@ -230,7 +235,7 @@ function ReflowEditor({ presentation }: { presentation: Presentation }) {
       const prev = blocks[index - 1];
       const joiner = prev.text && block.text ? "\n" : "";
       const next = [...blocks];
-      next.splice(index - 1, 2, { ...prev, text: prev.text + joiner + block.text });
+      next.splice(index - 1, 2, { ...prev, text: prev.text + joiner + block.text, image: prev.image ?? block.image });
       focusNext.current = { key: prev.key, pos: prev.text.length + joiner.length };
       update(next);
     } else if (e.key === "Delete" && atEnd && index < blocks.length - 1) {
@@ -238,7 +243,7 @@ function ReflowEditor({ presentation }: { presentation: Presentation }) {
       const following = blocks[index + 1];
       const joiner = block.text && following.text ? "\n" : "";
       const next = [...blocks];
-      next.splice(index, 2, { ...block, text: block.text + joiner + following.text });
+      next.splice(index, 2, { ...block, text: block.text + joiner + following.text, image: block.image ?? following.image });
       focusNext.current = { key: block.key, pos: block.text.length };
       update(next);
     } else if (e.key === "ArrowUp" && index > 0 && !el.value.slice(0, el.selectionStart).includes("\n")) {
