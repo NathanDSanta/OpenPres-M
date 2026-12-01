@@ -13,7 +13,8 @@
  * rules is reported (with the reason) instead of being imported wrongly.
  */
 import { PAGE_BREAK } from "./docx";
-import { normalizeText, splitLines, type ImportGroup, type SplitMode } from "./text";
+import { normalizeText, type SplitMode } from "./text";
+import type { SongStructure, Unit } from "./units";
 
 export type TitleSource = "verse" | "chorus" | "header" | "file";
 
@@ -29,7 +30,7 @@ export interface SongOptions {
   stripMarkers: boolean;
   titleFrom: TitleSource;
   split: SplitMode;
-  /** Add an arrangement in the order the song is sung (chorus after every verse). */
+  /** Add an arrangement in the order the song is sung (the chorus after every verse). */
   sungOrder: boolean;
 }
 
@@ -53,15 +54,6 @@ export interface ParsedSong {
   fields: Record<string, string>;
   blocks: SongBlock[];
 }
-
-export interface BuiltSong {
-  title: string;
-  groups: ImportGroup[];
-  /** Group names in sung order, when that differs from the groups' order. */
-  order: string[] | null;
-}
-
-export type SongResult = { ok: true; song: BuiltSong; parsed: ParsedSong } | { ok: false; reason: string };
 
 const VERSE_WORDS = "verse|vers|verset|strofa|strofă|strofe|stanza|estrofa|strophe|couplet";
 const CHORUS_WORDS = "r|ref|refr|refren|refrenul|refrain|chorus|cho|cor|coro|estribillo|c";
@@ -267,11 +259,12 @@ function firstLine(block: SongBlock | undefined): string {
   return cleanTitle(block.rest || block.lines.find((l) => l.trim()) || "");
 }
 
-/** Turns a parsed song into groups (one per verse/chorus) and its sung order. */
-export function buildSong(parsed: ParsedSong, options: SongOptions, fileName?: string): BuiltSong {
+/**
+ * The song's parts: every verse, and every different chorus or bridge (the same text is the
+ * same chorus; an empty "R." repeats the one before), named "Verse 1", "Chorus"…
+ */
+export function songUnits(parsed: ParsedSong, stripMarkers: boolean): SongStructure {
   const { blocks } = parsed;
-
-  // Choruses: the same text is the same chorus; an empty "R." repeats the one before.
   const chorusTexts: string[] = [];
   const bridgeTexts: string[] = [];
   const occurrence: number[] = []; // per block: index into chorusTexts/bridgeTexts (-1 for verses)
@@ -301,65 +294,38 @@ export function buildSong(parsed: ParsedSong, options: SongOptions, fileName?: s
     }
   }
 
-  // Names: "Chorus"; "Chorus" + "Final chorus" when a different one closes the song;
-  // otherwise "Chorus 1", "Chorus 2"…
+  // "Chorus"; "Chorus" + "Final chorus" when a different one closes the song; else "Chorus 1"…
   const lastBlock = blocks[blocks.length - 1];
-  const finalChorus =
-    !explicitNumbers &&
-    chorusTexts.length === 2 &&
-    lastBlock.kind === "chorus" &&
-    occurrence[blocks.length - 1] === 1 &&
-    chorusUses[1] === 1;
+  const finalChorus = !explicitNumbers && chorusTexts.length === 2 && lastBlock.kind === "chorus" && occurrence[blocks.length - 1] === 1 && chorusUses[1] === 1;
   const chorusName = (i: number) => (chorusTexts.length === 1 ? "Chorus" : finalChorus ? (i === 0 ? "Chorus" : "Final chorus") : `Chorus ${i + 1}`);
   const bridgeName = (i: number) => (bridgeTexts.length === 1 ? "Bridge" : `Bridge ${i + 1}`);
-  const nameOf = (i: number) => {
-    const block = blocks[i];
-    if (block.kind === "verse") return `Verse ${block.number}`;
-    return block.kind === "chorus" ? chorusName(occurrence[i]) : bridgeName(occurrence[i]);
-  };
 
-  const groups: ImportGroup[] = [];
-  const sung: string[] = [];
+  const units: Unit[] = [];
+  const keys: string[] = [];
+  const sequence: number[] = [];
   blocks.forEach((block, i) => {
-    const name = nameOf(i);
-    sung.push(name);
-    if (groups.some((g) => g.name === name)) return;
-    const slides = splitLines(blockLines(block, options.stripMarkers), options.split);
-    groups.push({ name, slides: slides.map((text) => ({ text })) });
+    const id = block.kind === "verse" ? `verse:${block.number}` : `${block.kind}:${occurrence[i]}`;
+    let unit = keys.indexOf(id);
+    if (unit < 0) {
+      const name = block.kind === "verse" ? `Verse ${block.number}` : block.kind === "chorus" ? chorusName(occurrence[i]) : bridgeName(occurrence[i]);
+      unit = units.push({ kind: block.kind, name, lines: blockLines(block, stripMarkers) }) - 1;
+      keys.push(id);
+    }
+    sequence.push(unit);
   });
+  return { units, sequence };
+}
 
-  // Sung order: once the chorus has been sung, it comes back after every verse that
-  // isn't already followed by a chorus (only when the song has one main chorus).
-  let order: string[] | null = null;
-  if (options.sungOrder && chorusTexts.length > 0 && (chorusTexts.length === 1 || finalChorus)) {
-    const main = chorusName(0);
-    const out: string[] = [];
-    let seen = false;
-    blocks.forEach((block, i) => {
-      out.push(sung[i]);
-      if (block.kind === "chorus") seen = true;
-      const next = blocks[i + 1];
-      if (block.kind === "verse" && seen && (!next || next.kind === "verse")) out.push(main);
-    });
-    order = out;
-  } else if (options.sungOrder) {
-    order = sung;
-  }
-  if (order && order.join("\n") === groups.map((g) => g.name).join("\n")) order = null;
-
+/** The title, as the user chose: a first line, the "Title:" line or the file name. */
+export function songTitle(parsed: ParsedSong, titleFrom: TitleSource, fileName?: string): string {
+  const { blocks } = parsed;
   const verse = firstLine(blocks.find((b) => b.kind === "verse"));
   let title = verse;
-  if (options.titleFrom === "chorus") title = firstLine(blocks.find((b) => b.kind === "chorus" && (b.rest || b.lines.length))) || verse;
-  if (options.titleFrom === "header") {
+  if (titleFrom === "chorus") title = firstLine(blocks.find((b) => b.kind === "chorus" && (b.rest || b.lines.length))) || verse;
+  if (titleFrom === "header") {
     const field = TITLE_KEYS.map((k) => parsed.fields[k]).find(Boolean);
     title = field ? cleanTitle(field) : verse;
   }
-  if (options.titleFrom === "file" && fileName) title = cleanTitle(fileName.replace(/\.[^.]+$/, "")) || verse;
-  return { title: title || "Untitled", groups, order };
-}
-
-export function importSong(text: string, options: SongOptions, fileName?: string): SongResult {
-  const result = parseSong(text);
-  if (!result.ok) return result;
-  return { ok: true, parsed: result.parsed, song: buildSong(result.parsed, options, fileName) };
+  if (titleFrom === "file" && fileName) title = cleanTitle(fileName.replace(/\.[^.]+$/, "")) || verse;
+  return title || "Untitled";
 }

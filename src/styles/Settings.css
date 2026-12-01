@@ -523,3 +523,31 @@
 .preset-props-shown {
   min-width: 190px;
 }
+
+.auto-templates {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auto-template {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.auto-template > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.auto-template code,
+.auto-template .muted {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
