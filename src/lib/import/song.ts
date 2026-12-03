@@ -79,11 +79,16 @@ const BRIDGE_WORDS = "bridge|pod|puente|punte|pont";
 const VERSE_RE = new RegExp(`^\\s*(?:(?:${VERSE_WORDS})\\s*|v\\s*)?(\\d{1,2})\\s*(?:[.):\\-–—](?!\\d)\\s*(.*)|\\s*$)`, "iu");
 /** "Strofa 1" without punctuation followed by text on the same line. */
 const VERSE_WORD_RE = new RegExp(`^\\s*(?:${VERSE_WORDS})\\s+(\\d{1,2})\\b\\s*(.*)$`, "iu");
-/** "R." "R:" "R2." "Ref." "Refren:" "Chorus" "[Chorus]" "(R)". */
-const CHORUS_RE = new RegExp(`^\\s*(?:${CHORUS_WORDS})\\s*(\\d{0,2})\\s*[.):\\-–—](?!\\d)\\s*(.*)$`, "iu");
+/**
+ * What ends a chorus or bridge word: ".", ")", ":" or a dash, but not a dash joined to the
+ * next word, which is a hyphen ("C-ai jertfit…", "C–am ajuns…", "Punte–Ți mâna…").
+ */
+const WORD_MARK_END = "(?:[.):]|[\\-–—](?![\\p{L}\\p{M}]))";
+/** "R." "R:" "R2." "Ref." "Refren:" "R -" "Chorus" "[Chorus]" "(R)". */
+const CHORUS_RE = new RegExp(`^\\s*(?:${CHORUS_WORDS})\\s*(\\d{0,2})\\s*${WORD_MARK_END}(?!\\d)\\s*(.*)$`, "iu");
 const CHORUS_ALONE_RE = new RegExp(`^\\s*(?:${CHORUS_ONLY_WORDS})\\s*(\\d{0,2})\\s*$`, "iu");
 const CHORUS_BRACKET_RE = new RegExp(`^\\s*[[(]\\s*(?:${CHORUS_WORDS})\\s*(\\d{0,2})\\s*[.:]?\\s*[\\])]\\s*(.*)$`, "iu");
-const BRIDGE_RE = new RegExp(`^\\s*[[(]?\\s*(?:${BRIDGE_WORDS})\\s*(\\d{0,2})\\s*(?:[.):\\]\\-–—](?!\\d)\\s*(.*)|\\s*$)`, "iu");
+const BRIDGE_RE = new RegExp(`^\\s*[[(]?\\s*(?:${BRIDGE_WORDS})\\s*(\\d{0,2})\\s*(?:(?:\\]|${WORD_MARK_END})(?!\\d)\\s*(.*)|\\s*$)`, "iu");
 /** "Author: …", "Tonalitate: G". */
 const FIELD_RE = /^\s*(\p{L}[\p{L}\p{M}.'’/-]*(?:\s+[\p{L}\p{M}.'’/-]+){0,2})\s*:\s*(\S.*)$/u;
 const TITLE_KEYS = ["title", "titlu", "titel", "título", "titulo", "titre", "titolo", "name", "nume", "cântare", "cantare"];
