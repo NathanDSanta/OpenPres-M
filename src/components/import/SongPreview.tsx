@@ -40,7 +40,7 @@ export default function SongPreview({ result, title, theme, designId, batch }: {
   return (
     <>
       {result.order && (
-        <div className="import-order" title="Saved as the “Sung order” arrangement">
+        <div className="import-order" title="Saved as the “main” arrangement">
           <span className="muted small">Sung order</span>
           {result.order.map((name, i) => (
             <span key={i} className="import-order-chip">
