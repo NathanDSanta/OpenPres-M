@@ -153,7 +153,7 @@ export default function ImportSettings({
           <div className="import-toggles">
             <ToggleRow label="Remove the verse numbers" hint="“1.”, “2.”, “R.” don't show on the slides" checked={choices.stripMarkers} onChange={(stripMarkers) => onChange({ stripMarkers })} />
             {choices.template !== "none" && (
-              <ToggleRow label="Add the sung order" hint="An arrangement with the chorus after every verse" checked={choices.sungOrder} onChange={(sungOrder) => onChange({ sungOrder })} />
+              <ToggleRow label="Add the sung order" hint="The “main” arrangement, with the chorus after every verse" checked={choices.sungOrder} onChange={(sungOrder) => onChange({ sungOrder })} />
             )}
           </div>
         </>
