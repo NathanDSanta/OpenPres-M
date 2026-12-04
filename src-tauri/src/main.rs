@@ -3,6 +3,7 @@
 //! computer) and opens the chosen server's interface in its window; everything is done
 //! through it. The server is a program of its own (the OpenPres repository).
 
+mod appimage;
 mod discovery;
 mod linux_graphics;
 mod local;
@@ -109,6 +110,7 @@ fn open_url(url: &str) -> Result<(), String> {
         c.arg(url);
         c
     };
+    appimage::for_other_program(&mut cmd);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
