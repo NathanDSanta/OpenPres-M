@@ -1,6 +1,6 @@
 [package]
 name = "openpres-manager"
-version = "0.10.2"
+version = "0.10.3"
 edition = "2021"
 description = "OpenPres Manager: finds OpenPres servers on the network and manages them"
 
