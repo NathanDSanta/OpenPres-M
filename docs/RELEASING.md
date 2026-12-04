@@ -57,6 +57,13 @@ hand on `main` with "major".
 
 They all sort the same way: 0.7.0 < 0.7.0.3 beta < 0.7.1 < 0.7.1.1 beta < 0.8.0.
 
+The files in the repository say the version of the newest stable, so a build from source
+says what it is: every pull request into `main` gets a commit `chore: version X.Y.Z` on its
+branch with the version it will release (`version.yaml`). For a release pull request that
+branch is `develop` itself; a hotfix's version reaches `develop` when `main` goes back into it.
+Betas aren't written into the files (only their builds carry their version), and neither is a
+major release run by hand.
+
 ## Files
 
 - `scripts/release/lib.mjs`, `plan.mjs`: versions and notes (`node --test scripts/release/lib.test.mjs`).
@@ -64,3 +71,5 @@ They all sort the same way: 0.7.0 < 0.7.0.3 beta < 0.7.1 < 0.7.1.1 beta < 0.8.0.
 - `.github/workflows/release.yaml`: builds and publishes stable releases and betas; the build
   job is the only part that differs between repositories.
 - `.github/workflows/pr-rules.yaml`: titles and branches.
+- `.github/workflows/version.yaml` and `scripts/release/set-version.mjs`: the version a pull
+  request into `main` will release, written into the files.
