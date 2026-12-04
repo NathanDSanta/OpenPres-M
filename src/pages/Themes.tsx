@@ -28,7 +28,7 @@ import Stage from "@/components/editor/Stage";
 import { DesignInspector, ElementInspector, MultiInspector } from "@/components/editor/Inspector";
 import { nextName } from "@/lib/duplicate";
 import { contextEntries } from "@/components/global/ContextMenu";
-import { ELEMENT_PRESETS, SAMPLE_BIBLE, SAMPLE_SLIDE, mediaElement, newDesign, newElement, newId, textBlock, type PresetCategory } from "@/lib/scene/defaults";
+import { ELEMENT_PRESETS, SAMPLE_BIBLE, SAMPLE_LIVE_TEXT, SAMPLE_SLIDE, mediaElement, newDesign, newElement, newId, textBlock, type PresetCategory } from "@/lib/scene/defaults";
 import { saveLabel, useAutosave } from "@/hooks/useAutosave";
 import { useDialogs } from "@/state/Dialogs";
 import type { Design, Element, Theme, ThemeKind, Transform } from "@/types";
@@ -551,7 +551,7 @@ export default function Themes() {
                       setSelected([]);
                     }}
                   >
-                    <LookCanvas look={lookOf(d)} slide={SAMPLE_SLIDE} bible={SAMPLE_BIBLE} timers={timers ?? []} backdrop={kind === "masks" ? "#3a3a46" : "#111118"} animate={false} />
+                    <LookCanvas look={lookOf(d)} slide={SAMPLE_SLIDE} bible={SAMPLE_BIBLE} sampleLiveText={SAMPLE_LIVE_TEXT} timers={timers ?? []} backdrop={kind === "masks" ? "#3a3a46" : "#111118"} animate={false} />
                     <div className="ed-design-name">
                       <span>{d.name}</span>
                       <div className="ed-design-actions" onClick={(e) => e.stopPropagation()}>

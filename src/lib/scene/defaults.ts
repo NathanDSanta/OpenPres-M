@@ -91,6 +91,17 @@ export const ELEMENT_PRESETS: { key: string; label: string; category: PresetCate
       }),
   },
   {
+    key: "live-text",
+    category: "Text",
+    label: "Live text",
+    make: (w, h) =>
+      newElement({
+        name: "Live text",
+        transform: { x: w * 0.08, y: h * 0.78, width: w * 0.84, height: h * 0.16, rotation: 0 },
+        text: textBlock({ type: "live_text", track: "", length: 120 }, { font_size: 44, v_align: "bottom" }),
+      }),
+  },
+  {
     key: "clock",
     category: "Time",
     label: "Clock",
@@ -281,6 +292,9 @@ export const SAMPLE_BIBLE = {
     { bible_id: "sample-es", abbreviation: "RVA", version_name: "Reina-Valera Antigua", language: "es", attribution: "", reference: "Juan 3:16", text: "Porque de tal manera amó Dios al mundo, que ha dado á su Hijo unigénito, para que todo aquel que en él cree, no se pierda, mas tenga vida eterna.", verses: [] as [number, string][] },
   ],
 };
+
+/** What Live text elements show when previewing designs (invented). */
+export const SAMPLE_LIVE_TEXT = "y cuando oramos juntos, el Señor nos da fuerzas para seguir adelante cada día";
 
 /** Sample slide used when previewing designs in the editor. */
 export const SAMPLE_SLIDE: LivePresentationState = {

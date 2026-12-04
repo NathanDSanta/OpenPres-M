@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import LookCanvas from "@/components/canvas/LookCanvas";
-import { SAMPLE_BIBLE, SAMPLE_SLIDE } from "@/lib/scene/defaults";
+import { SAMPLE_BIBLE, SAMPLE_LIVE_TEXT, SAMPLE_SLIDE } from "@/lib/scene/defaults";
 import type { Design, Element, Theme, TimerView, Transform } from "@/types";
 
 type Handle = "move" | "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
@@ -220,7 +220,7 @@ export default function Stage({ theme, design, selected, timers, onSelect, onPre
 
   return (
     <div className="ed-stage" style={{ aspectRatio: `${W} / ${H}`, ["--ar" as string]: W / H }}>
-      <LookCanvas look={look} slide={SAMPLE_SLIDE} bible={SAMPLE_BIBLE} timers={timers} backdrop={theme.kind === "masks" ? "#3a3a46" : "#111118"} />
+      <LookCanvas look={look} slide={SAMPLE_SLIDE} bible={SAMPLE_BIBLE} sampleLiveText={SAMPLE_LIVE_TEXT} timers={timers} backdrop={theme.kind === "masks" ? "#3a3a46" : "#111118"} />
       <div
         ref={overlay}
         className="ed-overlay"

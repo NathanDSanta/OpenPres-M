@@ -63,6 +63,12 @@ function start() {
   void connect();
 }
 
+/** Every channel's live text now, for drawing (screens redraw it a few times a second). */
+export function currentLiveTexts(): ReadonlyMap<string, LiveTextSnapshot> {
+  start();
+  return texts;
+}
+
 /** Every channel's live text, by channel key; re-renders on every change. */
 export function useLiveTexts(): ReadonlyMap<string, LiveTextSnapshot> {
   start();
