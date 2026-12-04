@@ -4,6 +4,7 @@
 //! through it. The server is a program of its own (the OpenPres repository).
 
 mod discovery;
+mod linux_graphics;
 mod local;
 mod logging;
 mod paths;
@@ -15,6 +16,8 @@ use tauri::{Manager, RunEvent, WebviewWindowBuilder, WindowEvent};
 const MAIN_WINDOW: &str = "main";
 
 fn main() {
+    // Before any thread or window: settings WebKitGTK needs with NVIDIA's driver on Linux.
+    linux_graphics::apply();
     logging::init();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())

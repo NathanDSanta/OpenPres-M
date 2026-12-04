@@ -29,6 +29,7 @@ Each release publishes the desktop program for Windows and Linux
 (`OpenPres-Manager-web-<version>.zip`), which the server bundles. The installed program
 updates itself; it needs the `TAURI_SIGNING_PRIVATE_KEY` secret (the same key as the server's)
 to sign its updates. `compatibility.json` says which servers this Manager works with
-(`oldest_server`).
+(`oldest_server`). The Linux AppImage runs on distributions from 2022 on (glibc 2.35 or newer:
+Ubuntu 22.04, Debian 12, Fedora 36, Arch and the ones built on it).
 
 The code may not be reformatted with Prettier: match the surrounding style by hand.
