@@ -148,7 +148,10 @@ pub fn start_server() -> Result<(), String> {
         format!("The OpenPres server isn't installed on this computer. Download it from {DOWNLOAD_PAGE}, install it, and try again.")
     })?;
     tracing::info!("starting the server: {}", program.display());
-    std::process::Command::new(&program).arg("--server").spawn().map(|_| ()).map_err(|e| {
+    let mut cmd = std::process::Command::new(&program);
+    cmd.arg("--server");
+    crate::appimage::for_other_program(&mut cmd);
+    cmd.spawn().map(|_| ()).map_err(|e| {
         tracing::error!("could not start the server ({}): {e}", program.display());
         format!("Couldn't start the server ({}): {e}", program.display())
     })
