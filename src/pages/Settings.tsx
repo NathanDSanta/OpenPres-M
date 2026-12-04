@@ -36,6 +36,7 @@ function GeneralTab() {
   const { data: config, reload } = useLive(() => systemApi.getConfig());
   const [port, setPort] = useState("");
   const [ffmpeg, setFfmpeg] = useState("");
+  const [speechKey, setSpeechKey] = useState("");
   useEffect(() => {
     if (config) {
       setPort(String(config.api_port));
@@ -76,6 +77,18 @@ function GeneralTab() {
       .catch(notifyError);
   };
 
+  const saveSpeechKey = (key: string) => {
+    void systemApi
+      .updateConfig({ speech_key: key })
+      .then(() => {
+        setSpeechKey("");
+        reload();
+        markChanged();
+        notify(key ? "Speech recognition key saved." : "Speech recognition key removed.", "ok");
+      })
+      .catch(notifyError);
+  };
+
   return (
     <div className="settings-stack">
       <section className="card">
@@ -96,6 +109,34 @@ function GeneralTab() {
           <span className="muted small">Used to stream, record and play some audio formats. Saved when you leave the field.</span>
         </div>
       </section>
+      {config.speech_key_set !== undefined && (
+        <section className="card">
+          <h2 className="card-title">Speech recognition</h2>
+          <div className="field">
+            <label>Soniox API key</label>
+            <div className="settings-inline">
+              <input
+                className="input"
+                type="password"
+                autoComplete="off"
+                value={speechKey}
+                onChange={(e) => setSpeechKey(e.target.value)}
+                placeholder={config.speech_key_set ? config.speech_key : "Not set"}
+                style={{ maxWidth: 360 }}
+              />
+              <button className="btn btn-primary" disabled={!speechKey.trim()} onClick={() => saveSpeechKey(speechKey.trim())}>
+                <Check size={14} /> Save
+              </button>
+              {config.speech_key_set && (
+                <button className="btn" onClick={() => saveSpeechKey("")}>
+                  Remove
+                </button>
+              )}
+            </div>
+            <span className="muted small">Writes what interpreters say on Interpreter + text channels (Translation page). From soniox.com; the church pays Soniox for the hours used.</span>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

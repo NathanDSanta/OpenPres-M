@@ -209,7 +209,7 @@
 }
 
 .translation-modes.compact {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .translation-modes.compact .translation-mode {
@@ -222,6 +222,65 @@
 
 .translation-modes.compact .translation-mode strong {
   font-size: 13px;
+}
+
+.translation-text {
+  margin-top: 10px;
+  overflow: hidden;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.translation-text-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.translation-text-head svg {
+  color: var(--text-muted);
+}
+
+.translation-text-head strong {
+  font-size: 13px;
+}
+
+.translation-text-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 64px;
+  max-height: 160px;
+  padding: 10px 12px;
+  overflow-y: auto;
+}
+
+.translation-text-body p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.translation-text-body p.current {
+  color: var(--text-primary);
+}
+
+.translation-text-body .partial {
+  opacity: 0.6;
+}
+
+.translation-words .card-title span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.translation-words p {
+  margin: 0 0 10px;
 }
 
 @media (max-width: 700px) {

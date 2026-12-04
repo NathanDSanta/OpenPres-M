@@ -18,12 +18,18 @@ export type ConfigResponse = {
   server_name: string;
   display_name: string;
   ffmpeg_path: string;
+  /** The Soniox key for live text is set (servers before live text: absent). */
+  speech_key_set?: boolean;
+  /** Masked: dots and its last four characters. */
+  speech_key?: string;
   version: string;
 };
 
 export type ConfigUpdate = {
   api_port?: number;
   ffmpeg_path?: string;
+  /** "" removes it. */
+  speech_key?: string;
 };
 
 export type SecurityUpdate = {

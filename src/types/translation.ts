@@ -9,11 +9,12 @@ export interface TranslationLanguage {
 }
 
 /**
- * Manual: an interpreter speaks into a microphone that goes to `bus`. Automatic: the
+ * Manual: an interpreter speaks into a microphone that goes to `bus`. Hybrid: the same, and
+ * what they say is written as they speak (live text, for phones and screens). Automatic: the
  * computer translates `source_bus` by itself (speech recognition, translation, a voice; not
  * available yet).
  */
-export type TranslationMode = "manual" | "automatic";
+export type TranslationMode = "manual" | "hybrid" | "automatic";
 
 /**
  * A translation channel: what phones list and listen to. The admin adds as many as needed
@@ -29,7 +30,7 @@ export interface TranslationTrack {
   /** Phones can listen while it's on. */
   on: boolean;
   mode: TranslationMode;
-  /** Manual: the interpreter's bus (1-16). */
+  /** Manual and hybrid: the interpreter's bus (1-16). */
   bus: number | null;
   /** Automatic: the bus to translate. */
   source_bus: number | null;
@@ -43,15 +44,35 @@ export interface TranslationTrackStatus extends TranslationTrack {
   problem: string | null;
   /** Phones (and browsers) listening now. */
   listeners: number;
-  /** Phones get captions too (the automatic mode, later). */
+  /** The channel has live text (hybrid). */
   captions: boolean;
+  /** For a channel with live text: whether it's being written, and if not, why. */
+  text?: { running: boolean; problem: string | null } | null;
 }
 
 export interface TranslationView {
   languages: TranslationLanguage[];
   tracks: TranslationTrackStatus[];
+  /** Words the speech engine should expect: pastors' names, the church's, places. */
+  words?: string[];
+  /** The admin has set the speech recognition key (Settings). */
+  speech_key_set?: boolean;
   /** Phones can reach the server (it accepts other devices). */
   reachable: boolean;
+}
+
+/**
+ * A channel's live text: the last finished lines (`lines`, the last of them being line number
+ * `done`), the line in progress (`text`, final) and its newest words (`partial`, may change).
+ */
+export interface LiveTextSnapshot {
+  track: string;
+  done: number;
+  lines: string[];
+  text: string;
+  partial: string;
+  /** When it last changed (ms since 1970). */
+  at: number;
 }
 
 /** What phones (and the viewer page) see: `/translation/tracks`. */
