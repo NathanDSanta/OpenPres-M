@@ -2,7 +2,8 @@
 //   node scripts/release/set-version.mjs 0.7.1-3
 // (package.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml and src-tauri/Cargo.lock).
 // The desktop program carries betas as X.Y.(Z+1)-A (the "semver" form, docs/RELEASING.md).
-// Releases are tagged; the files in the repository aren't changed by them.
+// A pull request into main gets its release's version written in (version.yaml); a beta's
+// version is only written into its build.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const version = process.argv[2]?.replace(/^v/, "") ?? "";
