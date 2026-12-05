@@ -15,7 +15,7 @@ import {
   Italic,
   Underline,
 } from "lucide-react";
-import { timersApi, useLive } from "@/api";
+import { timersApi, translationApi, useLive } from "@/api";
 import { DEFAULT_TEXT_STYLE, textBlock } from "@/lib/scene/defaults";
 import type { BibleField, Design, Edges, Element, Shape, TextSource, TextStyle, Theme } from "@/types";
 import Select from "@/components/ui/Select";
@@ -41,10 +41,13 @@ const SOURCE_OPTIONS = (kind: Theme["kind"]) => [
   { value: "bible" as const, label: "Linked to the Bible passage" },
   { value: "clock" as const, label: "Linked to the clock" },
   { value: "timer" as const, label: "Linked to a timer" },
+  { value: "live_text" as const, label: "Live text of a translation channel" },
 ];
 
 function TextSourceEditor({ source, onChange, kind }: { source: TextSource; onChange: (s: TextSource) => void; kind: Theme["kind"] }) {
   const { data: timers } = useLive(() => timersApi.list());
+  const { data: translation } = useLive(() => translationApi.get(), [], ["translation"]);
+  const channels = (translation?.tracks ?? []).filter((t) => t.mode === "hybrid");
   return (
     <div className="ed-stack">
       <Select
@@ -57,6 +60,7 @@ function TextSourceEditor({ source, onChange, kind }: { source: TextSource; onCh
           if (type === "bible") onChange({ type: "bible", slot: 0, field: "text" });
           if (type === "clock") onChange({ type: "clock", format: "HH:mm" });
           if (type === "timer") onChange({ type: "timer", timer_id: timers?.[0]?.id ?? null, format: "mm:ss" });
+          if (type === "live_text") onChange({ type: "live_text", track: channels[0]?.id ?? "", length: 120 });
         }}
       />
       {source.type === "static" && (
@@ -138,6 +142,20 @@ function TextSourceEditor({ source, onChange, kind }: { source: TextSource; onCh
             ))}
           </datalist>
           <span className="ed-small">Create timers in the Services page.</span>
+        </>
+      )}
+      {source.type === "live_text" && (
+        <>
+          <Select
+            value={source.track || null}
+            placeholder="Choose a channel…"
+            onChange={(track) => onChange({ ...source, track })}
+            options={(translation?.tracks ?? [])
+              .filter((t) => t.mode === "hybrid" || t.id === source.track)
+              .map((t) => ({ value: t.id, label: t.name }))}
+          />
+          <NumberField label="Characters" value={source.length} min={20} max={1000} step={10} onChange={(length) => onChange({ ...source, length })} />
+          <span className="ed-small">The newest words, as they're spoken. Channels with Interpreter + text (Translation page).</span>
         </>
       )}
     </div>

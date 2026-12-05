@@ -14,10 +14,12 @@ interface LookCanvasProps {
   backdrop?: string;
   className?: string;
   animate?: boolean;
+  /** Shown by Live text elements (design previews). */
+  sampleLiveText?: string;
 }
 
 /** Draws one design (slide thumbnails, design previews). */
-export default function LookCanvas({ look, slide = null, bible = null, timers = [], services = [], backdrop = "#000000", className = "", animate }: LookCanvasProps) {
+export default function LookCanvas({ look, slide = null, bible = null, timers = [], services = [], backdrop = "#000000", className = "", animate, sampleLiveText }: LookCanvasProps) {
   const scope = useId();
   const resolved = look ?? DEFAULT_LOOK;
   const { width, height } = resolved.theme;
@@ -25,12 +27,12 @@ export default function LookCanvas({ look, slide = null, bible = null, timers = 
     (ctx) => {
       ctx.fillStyle = backdrop;
       ctx.fillRect(0, 0, width, height);
-      drawLook(ctx, resolved, 0, 0, width, height, { now: Date.now(), timers, services, slide, bible, videoScope: scope });
+      drawLook(ctx, resolved, 0, 0, width, height, { now: Date.now(), timers, services, slide, bible, videoScope: scope, sampleLiveText });
     },
     width,
     height,
     animate ?? lookMotion(resolved),
-    [resolved, slide, bible, timers, services, backdrop],
+    [resolved, slide, bible, timers, services, backdrop, sampleLiveText],
   );
   return <canvas ref={ref} className={`look-canvas ${className}`} style={{ aspectRatio: `${width} / ${height}` }} />;
 }
