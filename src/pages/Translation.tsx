@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowDown, ArrowUp, Headphones, Languages, Mic, Plus, Smartphone, Sparkles, SlidersVertical, Square, Trash2, TriangleAlert } from "lucide-react";
-import { audioApi, markChanged, translationApi, useLive } from "@/api";
+import { ArrowDown, ArrowUp, BookA, Captions, Headphones, Languages, Mic, Plus, Smartphone, Sparkles, SlidersVertical, Square, Trash2, TriangleAlert } from "lucide-react";
+import { audioApi, markChanged, translationApi, useLive, useLiveTexts } from "@/api";
 import Select from "@/components/ui/Select";
 import { Toggle } from "@/components/ui/Toggle";
 import { useBuses } from "@/hooks/useBuses";
@@ -24,7 +24,8 @@ const MAX_CHANNELS = 16;
  * adds one per interpreter (two into Spanish, one into Romanian…), names it as phones show it
  * and, if they like, says its language. Manual: an interpreter speaks into a microphone on
  * this computer, which goes to a bus (the Audio page), and phones on that channel hear the
- * bus. Automatic (the computer translates by itself) comes later.
+ * bus. Hybrid: the same, and the server writes what they say (live text) for phones and
+ * screens. Automatic (the computer translates by itself) comes later.
  */
 export default function Translation() {
   const { data: view, setData, reload } = useLive(() => translationApi.get(), [], ["translation", "audio", "config", "server"]);
@@ -42,9 +43,9 @@ export default function Translation() {
 
   if (!view) return <section className="page translation-page" />;
 
-  const replace = async (tracks: TranslationTrack[]) => {
+  const replace = async (tracks: TranslationTrack[], words?: string[]) => {
     try {
-      setData(await translationApi.replace(tracks.map(saved)));
+      setData(await translationApi.replace(tracks.map(saved), words));
       markChanged();
     } catch (err) {
       notifyError(err);
@@ -104,6 +105,7 @@ export default function Translation() {
               languages={view.languages}
               busOptions={buses.options(track.bus ?? undefined)}
               busName={(n) => audio?.config.buses[n - 1]?.name || `Bus ${n}`}
+              speechKeySet={view.speech_key_set ?? false}
               onSave={(t) => save(index, t)}
               onMove={(by) => move(index, by)}
               first={index === 0}
@@ -111,6 +113,9 @@ export default function Translation() {
               onRemove={() => void remove(index)}
             />
           ))}
+          {view.tracks.some((t) => t.mode === "hybrid") && view.words && (
+            <WordsCard words={view.words} onSave={(words) => void replace(view.tracks, words)} />
+          )}
           <section className="card translation-phones">
             <h2 className="card-title">
               <span>
@@ -138,6 +143,7 @@ function TrackCard({
   languages,
   busOptions,
   busName,
+  speechKeySet,
   onSave,
   onMove,
   first,
@@ -148,6 +154,7 @@ function TrackCard({
   languages: TranslationLanguage[];
   busOptions: { value: string; label: string }[];
   busName: (n: number) => string;
+  speechKeySet: boolean;
   onSave: (track: TranslationTrack) => Promise<void>;
   onMove: (by: number) => void;
   first: boolean;
@@ -172,6 +179,7 @@ function TrackCard({
   };
   const modes: { id: TranslationMode; title: string; text: string; icon: typeof Mic; ready: boolean }[] = [
     { id: "manual", title: "Interpreter", text: "Someone translates live into a microphone on this computer.", icon: Mic, ready: true },
+    { id: "hybrid", title: "Interpreter + text", text: "As Interpreter, and what they say is written for phones and screens.", icon: Captions, ready: true },
     { id: "automatic", title: "Automatic", text: "The computer translates the preacher by itself. Coming later.", icon: Sparkles, ready: false },
   ];
 
@@ -252,7 +260,7 @@ function TrackCard({
         </div>
       </div>
 
-      {track.mode === "manual" ? (
+      {track.mode !== "automatic" ? (
         <div className="field translation-bus">
           <label>The interpreter's bus</label>
           <div className="translation-row">
@@ -271,6 +279,7 @@ function TrackCard({
           <span className="muted small">
             The interpreter's microphone is the input of {track.bus ? `“${busName(track.bus)}”` : "that bus"} (Audio page). Phones hear only that bus, as speech.
           </span>
+          {track.mode === "hybrid" && <LiveTextPreview track={track} speechKeySet={speechKeySet} />}
         </div>
       ) : (
         <div className="alert alert-info translation-alert">
@@ -310,5 +319,65 @@ function Monitor({ track, disabled }: { track: TranslationTrackStatus; disabled:
       </button>
       {error && <span className="error-text small">{error}</span>}
     </>
+  );
+}
+
+/** What the live text says now, and why it says nothing. */
+function LiveTextPreview({ track, speechKeySet }: { track: TranslationTrackStatus; speechKeySet: boolean }) {
+  const texts = useLiveTexts();
+  const text = texts.get(track.id);
+  const running = track.text?.running ?? false;
+  const problem = !speechKeySet ? "no speech recognition key: the admin adds it in Settings → General" : (track.text?.problem ?? null);
+  let state: React.ReactNode;
+  if (running) state = <span className="translation-state live">Writing</span>;
+  else if (problem) state = <span className="translation-state problem">{problem}</span>;
+  else state = <span className="translation-state">Starts when phones can listen</span>;
+  const lines = text?.lines.slice(-3) ?? [];
+  const current = text ? `${text.text}${text.partial}`.trim() : "";
+  return (
+    <div className="translation-text">
+      <div className="translation-text-head">
+        <Captions size={14} />
+        <strong>Live text</strong>
+        {state}
+      </div>
+      <div className="translation-text-body" aria-live="polite">
+        {lines.length === 0 && !current && <span className="muted small">Nothing said yet.</span>}
+        {lines.map((line, i) => (
+          <p key={(text?.done ?? 0) - lines.length + i}>{line}</p>
+        ))}
+        {current && (
+          <p className="current">
+            {text?.text}
+            <span className="partial">{text?.text ? text.partial : text?.partial.trimStart()}</span>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Names and words the live text should expect (the server adds the Bible's and church words). */
+function WordsCard({ words, onSave }: { words: string[]; onSave: (words: string[]) => void }) {
+  const joined = words.join("\n");
+  const [value, setValue] = useState(joined);
+  useEffect(() => setValue(joined), [joined]);
+  const save = () => {
+    const next = value
+      .split("\n")
+      .map((w) => w.trim())
+      .filter(Boolean);
+    if (next.join("\n") !== joined) onSave(next);
+  };
+  return (
+    <section className="card translation-words">
+      <h2 className="card-title">
+        <span>
+          <BookA size={15} /> Words to recognise
+        </span>
+      </h2>
+      <p className="muted small">One per line: pastors, the church, places. Bible books, biblical names and church words are already included.</p>
+      <textarea className="textarea" rows={5} value={value} onChange={(e) => setValue(e.target.value)} onBlur={save} placeholder={"Pastor Ionescu\nBiserica Betel"} />
+    </section>
   );
 }

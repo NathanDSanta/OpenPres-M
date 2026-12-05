@@ -12,6 +12,7 @@ import type {
   Shape,
   TimerView,
 } from "@/types";
+import { currentLiveTexts, liveTextTail } from "@/api/liveText";
 import { formatClock, formatDuration, timerValue } from "@/lib/format";
 import { getCamera, getMediaImage, getVideo, mediaKind, requestRedraw, syncVideo, videoReady } from "./assets";
 import { DEFAULT_LOOK, defaultBibleLook } from "./defaults";
@@ -33,7 +34,12 @@ export interface DrawInfo {
    * slide's text (props, masks and other designs drawn over the screen).
    */
   slidePictures?: "full" | "box";
+  /** Shown by Live text elements instead of a channel's text (design previews). */
+  sampleLiveText?: string;
 }
+
+/** Live text that hasn't changed for this long, with nothing being said, is cleared. */
+const LIVE_TEXT_HOLD_MS = 8000;
 
 /** The Bible passage as a "slide", so lyric designs (slide text, title) show it too. */
 export function bibleAsSlide(bible: LiveBible, combined: boolean): LivePresentationState {
@@ -197,6 +203,13 @@ export function resolveText(el: Element, info: DrawInfo): string {
         case "attribution": return passage.attribution;
         default: return passage.text;
       }
+    }
+    case "live_text": {
+      const length = source.length > 0 ? source.length : 120;
+      if (info.sampleLiveText !== undefined) return liveTextTail({ track: "", done: 0, lines: [], text: info.sampleLiveText, partial: "", at: 0 }, length);
+      const text = currentLiveTexts().get(source.track);
+      if (!text || (!text.partial && info.now - text.at > LIVE_TEXT_HOLD_MS)) return "";
+      return liveTextTail(text, length);
     }
     case "slide": {
       const state = info.slide;
@@ -468,8 +481,9 @@ function designHasVideo(design: Design): boolean {
   return fills.some((f) => f.type === "media" && mediaKind(f.media_id) === "video");
 }
 
+/** Clocks, timers and live text change by themselves, a few times a second at most. */
 function designHasClock(design: Design): boolean {
-  return design.elements.some((e) => e.text && (e.text.source.type === "clock" || e.text.source.type === "timer"));
+  return design.elements.some((e) => e.text && ["clock", "timer", "live_text"].includes(e.text.source.type));
 }
 
 function designAnimates(design: Design): boolean {

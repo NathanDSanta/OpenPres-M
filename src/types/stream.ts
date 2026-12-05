@@ -23,6 +23,14 @@ export interface StreamSettings {
   encoder: EncoderId;
   /** The broadcast on YouTube (video, live or channel /live link), only for the preview. */
   youtube_url: string;
+  /**
+   * Closed captions for YouTube while the stream is sent: the stream's captions ingestion URL
+   * (masked when read back, like the key: it holds it) and the translation channel whose live
+   * text goes. Servers before captions: absent.
+   */
+  captions_url?: string;
+  captions_url_set?: boolean;
+  captions_track?: string;
 }
 
 export type EncoderId = "auto" | "x264" | "nvenc" | "qsv" | "amf" | "video_toolbox" | "vaapi";
@@ -80,4 +88,6 @@ export interface StreamStatus {
   video: StreamVideo | null;
   error: string | null;
   log: string[];
+  /** Captions sent to YouTube since the stream started, or why they aren't (servers with captions). */
+  captions?: { sent: number; problem: string | null };
 }

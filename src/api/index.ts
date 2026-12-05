@@ -15,6 +15,7 @@ export { timersApi } from "./timers";
 export { streamApi } from "./stream";
 export { bibleApi } from "./bible";
 export { translationApi } from "./translation";
+export { useLiveTexts, liveTextTail, currentLiveTexts } from "./liveText";
 export { youtubeApi } from "./youtube";
 export { useLive, useRevision, markChanged, markTopicsChanged } from "./events";
 export { apiUrl, mediaUrl, cameraFrameUrl, cameraMjpegUrl, initServer } from "./server";

@@ -5,7 +5,7 @@ import { mediaApi, themesApi, useLive } from "@/api";
 import LookCanvas from "@/components/canvas/LookCanvas";
 import Select from "@/components/ui/Select";
 import { divider, heading, type MenuEntry } from "@/components/ui/Menu";
-import { SAMPLE_BIBLE, SAMPLE_SLIDE } from "@/lib/scene/defaults";
+import { SAMPLE_BIBLE, SAMPLE_LIVE_TEXT, SAMPLE_SLIDE } from "@/lib/scene/defaults";
 import type { Design, DesignRef, MediaKind, Theme, ThemeKind, ThemeSummary } from "@/types";
 import "./pickers.css";
 
@@ -81,7 +81,7 @@ export function designLabel(themes: ThemeSummary[] | null | undefined, value: De
 /** A design drawn with sample words and a Bible passage, like the Themes page's list. */
 function DesignThumb({ theme, design, kind }: { theme: Theme; design: Design; kind: ThemeKind }) {
   const look = useMemo(() => ({ theme: { id: theme.id, name: theme.name, width: theme.width, height: theme.height }, design }), [theme, design]);
-  return <LookCanvas look={look} slide={SAMPLE_SLIDE} bible={SAMPLE_BIBLE} backdrop={kind === "masks" ? "#3a3a46" : "#111118"} animate={false} />;
+  return <LookCanvas look={look} slide={SAMPLE_SLIDE} bible={SAMPLE_BIBLE} sampleLiveText={SAMPLE_LIVE_TEXT} backdrop={kind === "masks" ? "#3a3a46" : "#111118"} animate={false} />;
 }
 
 /**

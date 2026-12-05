@@ -25,7 +25,9 @@ export type TextSource =
   | { type: "slide"; scope: SlideScope; field: SlideField }
   | { type: "clock"; format: string }
   | { type: "timer"; timer_id: UUID | null; format: string }
-  | { type: "bible"; slot: number; field: BibleField };
+  | { type: "bible"; slot: number; field: BibleField }
+  /** A translation channel's live text (Interpreter + text): its newest words, up to `length` characters. */
+  | { type: "live_text"; track: string; length: number };
 
 export type BibleField = "text" | "reference" | "version" | "attribution";
 
