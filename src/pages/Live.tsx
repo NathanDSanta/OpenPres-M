@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useBuses } from "@/hooks/useBuses";
 import { MonitorPlay, Radio, Square, Volume2, VolumeX } from "lucide-react";
-import { audioApi, markChanged, screensApi, streamApi, useLive, youtubeApi } from "@/api";
+import { audioApi, markChanged, screensApi, streamApi, translationApi, useLive, youtubeApi } from "@/api";
 import { apiUrl } from "@/api/server";
 import SceneCanvas from "@/components/canvas/SceneCanvas";
 import Select from "@/components/ui/Select";
@@ -153,7 +153,13 @@ export default function Live() {
   const rates = useStreamRates(running);
   const state = useAutosave("stream", running ? null : draft, async (d) => {
     const result = await streamApi.saveSettings(d);
-    setDraft((cur) => (cur && cur.stream_key === d.stream_key ? { ...cur, stream_key: result.stream_key, stream_key_set: result.stream_key_set } : cur));
+    setDraft((cur) => {
+      if (!cur) return cur;
+      // Saved keys come back masked: show them so, unless they were changed meanwhile.
+      const key = cur.stream_key === d.stream_key ? { stream_key: result.stream_key, stream_key_set: result.stream_key_set } : {};
+      const captions = cur.captions_url === d.captions_url ? { captions_url: result.captions_url, captions_url_set: result.captions_url_set } : {};
+      return { ...cur, ...key, ...captions };
+    });
     markChanged();
   });
 
@@ -347,6 +353,7 @@ export default function Live() {
               </div>
               <p className="muted small">Shown in the preview above with YouTube's own player, like any viewer. No YouTube account is needed.</p>
             </section>
+            {draft.captions_track !== undefined && <CaptionsCard draft={draft} saved={saved} running={running} set={set} />}
             <section className="panel live-card">
               <h3 className="section-title">
                 <label className="toggle-inline">
@@ -376,6 +383,67 @@ export default function Live() {
           </div>
         </div>
       </div>
+    </section>
+  );
+}
+
+/**
+ * A translation channel's live text as YouTube's closed captions (one track), sent while the
+ * stream is: the captions ingestion URL from YouTube Studio and the channel.
+ */
+function CaptionsCard({ draft, saved, running, set }: { draft: StreamSettings; saved: StreamSettings | null; running: boolean; set: (patch: Partial<StreamSettings>) => void }) {
+  const { data: translation } = useLive(() => translationApi.get(), [], ["translation"]);
+  const channels = (translation?.tracks ?? []).filter((t) => t.captions || t.id === draft.captions_track);
+  const [captions, setCaptions] = useState<StreamStatus["captions"] | null>(null);
+  // While live: how many went, or why none do, every few seconds.
+  useEffect(() => {
+    if (!running) {
+      setCaptions(null);
+      return;
+    }
+    const ask = () =>
+      void streamApi
+        .status()
+        .then((s) => setCaptions(s.captions ?? null))
+        .catch(() => undefined);
+    ask();
+    const id = setInterval(ask, 3000);
+    return () => clearInterval(id);
+  }, [running]);
+  const on = !!draft.captions_track && !!(draft.captions_url || draft.captions_url_set);
+  return (
+    <section className="panel live-card">
+      <h3 className="section-title">
+        <span>Captions on YouTube</span>
+      </h3>
+      <div className="field-row">
+        <div className="field">
+          <label>Live text of</label>
+          <Select
+            value={draft.captions_track ?? ""}
+            disabled={running}
+            options={[{ value: "", label: "No captions" }, ...channels.map((t) => ({ value: t.id, label: t.name }))]}
+            onChange={(captions_track) => set({ captions_track })}
+          />
+        </div>
+        <div className="field">
+          <label>Captions ingestion URL</label>
+          <input
+            className="input"
+            type="password"
+            disabled={running}
+            value={draft.captions_url ?? ""}
+            placeholder="From YouTube Studio: Closed captions, HTTP POST"
+            onFocus={(e) => e.target.value.includes("•") && set({ captions_url: "" })}
+            onBlur={() => !draft.captions_url && saved?.captions_url && set({ captions_url: saved.captions_url })}
+            onChange={(e) => set({ captions_url: e.target.value })}
+          />
+        </div>
+      </div>
+      {running && on && captions && (
+        <p className={`small ${captions.problem ? "error-text" : "muted"}`}>{captions.problem ?? `${captions.sent} captions sent`}</p>
+      )}
+      {!running && channels.length === 0 && <p className="muted small">Channels with Interpreter + text (Translation page) can send captions.</p>}
     </section>
   );
 }
