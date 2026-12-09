@@ -32,8 +32,20 @@ export function apiUrl(path: string, params: Record<string, string> = {}): strin
 }
 
 export const mediaUrl = (id: string) => apiUrl(`/media/${id}/file`);
-export const cameraFrameUrl = (device: string) => apiUrl("/devices/video/frame", { device });
-export const cameraMjpegUrl = (device: string) => apiUrl("/devices/video/mjpeg", { device });
+/** Only the parameters that are set, as text. */
+const params = (all: Record<string, string | number | undefined>) =>
+  Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]));
+
+/**
+ * A camera's latest frame. `w`: how wide it's drawn (pixels), for a preview about that wide
+ * instead of the camera's whole frame; `after`: the frame (`x-frame`) already drawn, to wait
+ * for the next one. Older servers ignore both.
+ */
+export const cameraFrameUrl = (device: string, opts: { w?: number; after?: number } = {}) =>
+  apiUrl("/devices/video/frame", params({ device, w: opts.w && Math.round(opts.w), after: opts.after }));
+/** A camera as MJPEG for an <img>: `w` as above, `fps` frames a second at most. */
+export const cameraMjpegUrl = (device: string, opts: { w?: number; fps?: number } = {}) =>
+  apiUrl("/devices/video/mjpeg", params({ device, w: opts.w && Math.round(opts.w), fps: opts.fps }));
 
 /** POSTs a file/blob as the raw request body; reports upload progress (0-1). */
 export function uploadRaw<T>(
