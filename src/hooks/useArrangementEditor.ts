@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { libraryApi, markChanged, useRevision } from "@/api";
+import { LIBRARY_TOPICS } from "@/api/events";
 import type { Arrangement, FlatSlide, Presentation, SlidesResponse } from "@/types";
 import { nextName } from "@/lib/duplicate";
 
@@ -9,7 +10,7 @@ export type DragPayload =
 export function useArrangementEditor(presentation: Presentation) {
   const [arrangements, setArrangements] = useState<Arrangement[]>([]);
   const [presentationData, setPresentationData] = useState(presentation);
-  const rev = useRevision();
+  const rev = useRevision(LIBRARY_TOPICS);
   const [selectedArrangement, setSelectedArrangement] = useState("");
   const [slidesResponse, setSlidesResponse] = useState<SlidesResponse | null>(
     null,

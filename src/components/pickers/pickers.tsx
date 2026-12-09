@@ -23,8 +23,8 @@ export function MediaSelect({
   allowNone?: boolean;
   noneLabel?: string;
 }) {
-  const { data } = useLive(() => mediaApi.list());
-  const { data: folders } = useLive(() => mediaApi.playlists());
+  const { data } = useLive(() => mediaApi.list(), [], ["media"]);
+  const { data: folders } = useLive(() => mediaApi.playlists(), [], ["media"]);
   const kinds = kind ? (Array.isArray(kind) ? kind : [kind]) : null;
   const folderOf = new Map((folders ?? []).flatMap((f) => f.items.map((id) => [id, f.name] as const)));
   const items = (data ?? []).filter((m) => !kinds || kinds.includes(m.kind));
