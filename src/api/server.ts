@@ -32,6 +32,8 @@ export function apiUrl(path: string, params: Record<string, string> = {}): strin
 }
 
 export const mediaUrl = (id: string) => apiUrl(`/media/${id}/file`);
+/** A small picture of a picture or video for lists (rounded up to 160, 320, 480 or 640 wide). */
+export const mediaThumbUrl = (id: string, w = 320) => apiUrl(`/media/${id}/thumb`, { w: String(Math.round(w)) });
 export const cameraFrameUrl = (device: string) => apiUrl("/devices/video/frame", { device });
 export const cameraMjpegUrl = (device: string) => apiUrl("/devices/video/mjpeg", { device });
 
