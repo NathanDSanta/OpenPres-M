@@ -31,10 +31,12 @@ export function useCanvasPainter(
     let disposed = false;
     const animated = motion !== "none";
 
+    // The canvas's size on screen, from the resize observer (reading it at every frame of a
+    // video made the browser work out the page's layout 60 times a second).
+    let rect = canvas.getBoundingClientRect();
     const draw = () => {
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const width = Math.max(1, Math.round(rect.width * dpr));
       const height = Math.max(1, Math.round(rect.height * dpr));
@@ -57,7 +59,10 @@ export function useCanvasPainter(
     else draw();
 
     const unsubscribe = onAssetChange(() => !animated && draw());
-    const observer = new ResizeObserver(() => !animated && draw());
+    const observer = new ResizeObserver(() => {
+      rect = canvas.getBoundingClientRect();
+      if (!animated) draw();
+    });
     observer.observe(canvas);
     return () => {
       disposed = true;
