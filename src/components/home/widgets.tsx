@@ -363,7 +363,7 @@ function VideoInputWidget({ h }: WidgetProps) {
   const connected = new Set((cams ?? []).map((c) => c.id));
   return (
     <div className="wg-column">
-      {current && h > 1 && <img className="wg-camera" src={cameraMjpegUrl(current)} alt="Live camera" />}
+      {current && h > 1 && <img className="wg-camera" src={cameraMjpegUrl(current, { w: 640, fps: 15 })} alt="Live camera" />}
       <div className="wg-list">
         {(inputs ?? []).map((input) => {
           const on = input.device_id === current;
