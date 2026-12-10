@@ -83,3 +83,6 @@ export function uploadRaw<T>(
 export async function postBinary(path: string, body: Blob | ArrayBufferView<ArrayBuffer>, params: Record<string, string> = {}): Promise<Response> {
   return fetch(apiUrl(path, params), { method: "POST", body, credentials: "include" });
 }
+
+/** A small picture of a picture or video for lists (rounded up to 160, 320, 480 or 640 wide). */
+export const mediaThumbUrl = (id: string, w = 320) => apiUrl(`/media/${id}/thumb`, { w: String(Math.round(w)) });

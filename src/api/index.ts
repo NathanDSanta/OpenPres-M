@@ -18,5 +18,5 @@ export { translationApi } from "./translation";
 export { useLiveTexts, liveTextTail, currentLiveTexts } from "./liveText";
 export { youtubeApi } from "./youtube";
 export { useLive, useRevision, markChanged, markTopicsChanged } from "./events";
-export { apiUrl, mediaUrl, cameraFrameUrl, cameraMjpegUrl, initServer } from "./server";
+export { apiUrl, mediaUrl, mediaThumbUrl, cameraFrameUrl, cameraMjpegUrl, initServer } from "./server";
 export { serverApi } from "./serverApi";

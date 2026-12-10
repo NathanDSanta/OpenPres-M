@@ -19,7 +19,7 @@ import {
   Upload,
   Video,
 } from "lucide-react";
-import { cameraMjpegUrl, devicesApi, liveApi, markChanged, mediaApi, screensApi, useLive } from "@/api";
+import { cameraMjpegUrl, devicesApi, liveApi, markChanged, mediaApi, mediaThumbUrl, screensApi, useLive } from "@/api";
 import { audioApi } from "@/api/audio";
 import { mediaUrl } from "@/api/server";
 import Transport from "@/components/media/Transport";
@@ -52,8 +52,16 @@ export async function setScreenBackground(screen: ScreenView, background: Screen
   markChanged();
 }
 
+/**
+ * A picture's or video's thumbnail (a few kilobytes instead of a 3 MB photo or a video
+ * starting to load); the file itself with a server that makes no thumbnails.
+ */
 function Thumb({ item }: { item: MediaItem }) {
   const Icon = KIND_ICON[item.kind];
+  const [noThumb, setNoThumb] = useState(false);
+  if (item.kind !== "audio" && !noThumb) {
+    return <img className="media-thumb" src={mediaThumbUrl(item.id, 320)} alt="" loading="lazy" decoding="async" crossOrigin="anonymous" draggable={false} onError={() => setNoThumb(true)} />;
+  }
   if (item.kind === "image") return <img className="media-thumb" src={mediaUrl(item.id)} alt="" loading="lazy" crossOrigin="anonymous" draggable={false} />;
   if (item.kind === "video") return <video className="media-thumb" src={`${mediaUrl(item.id)}#t=0.5`} muted preload="metadata" crossOrigin="anonymous" />;
   return (
