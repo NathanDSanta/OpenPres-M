@@ -52,7 +52,7 @@ import {
   timersApi,
   useLive,
 } from "@/api";
-import { SHOW_TOPICS } from "@/api/events";
+import { LIBRARY_TOPICS, LIST_GAP_MS, SHOW_TOPICS } from "@/api/events";
 import MacrosWidget from "./MacrosWidget";
 import SceneCanvas from "@/components/canvas/SceneCanvas";
 import BibleWidget from "./BibleWidget";
@@ -220,7 +220,7 @@ function PresenterSettings({ config, setConfig }: WidgetProps) {
 /** Click selects, double-click presents (from the first slide); right-click for more. */
 function SongRows({ items, liveIds }: { items: { id: string; title: string; hint?: string }[]; liveIds: string[] }) {
   const [selected, setSelected] = useState<string | null>(null);
-  const { data: playlists } = useLive(() => playlistApi.list(), [], SHOW_TOPICS);
+  const { data: playlists } = useLive(() => playlistApi.list(), [], ["playlists"]);
   const { setSongsSelection, setReflowSelection } = useApp();
   const navigate = useNavigate();
   const present = (id: string) => run(presenterApi.load({ presentation_id: id, index: 0 }));
@@ -278,9 +278,9 @@ function SongRows({ items, liveIds }: { items: { id: string; title: string; hint
 }
 
 function PlaylistWidget({ config, setConfig }: WidgetProps) {
-  const { data: playlists } = useLive(() => playlistApi.list(), [], SHOW_TOPICS);
+  const { data: playlists } = useLive(() => playlistApi.list(), [], ["playlists"]);
   const id = str(config.playlistId) || playlists?.[0]?.id || "";
-  const { data } = useLive(() => (id ? playlistApi.resolve(id) : Promise.resolve(null)), [id], SHOW_TOPICS);
+  const { data } = useLive(() => (id ? playlistApi.resolve(id) : Promise.resolve(null)), [id], LIBRARY_TOPICS, { minGapMs: LIST_GAP_MS });
   const { data: live } = useLive(() => presenterApi.getState(), [], SHOW_TOPICS);
   const liveIds = [live?.slides?.presentation_id, live?.announcements?.presentation_id].filter(Boolean) as string[];
   return (
@@ -292,9 +292,9 @@ function PlaylistWidget({ config, setConfig }: WidgetProps) {
 }
 
 function LibraryWidget({ config, setConfig, w, h, cell }: WidgetProps) {
-  const { data: libraries } = useLive(() => libraryApi.listLibraries(), [], SHOW_TOPICS);
+  const { data: libraries } = useLive(() => libraryApi.listLibraries(), [], ["libraries"]);
   const lib = str(config.libraryId);
-  const { data } = useLive(() => (lib ? libraryApi.listPresentations(lib) : libraryApi.listAllPresentations()), [lib], SHOW_TOPICS);
+  const { data } = useLive(() => (lib ? libraryApi.listPresentations(lib) : libraryApi.listAllPresentations()), [lib], LIBRARY_TOPICS, { minGapMs: LIST_GAP_MS });
   const { data: live } = useLive(() => presenterApi.getState(), [], SHOW_TOPICS);
   const [query, setQuery] = useState("");
   const results = useMemo(() => search(data ?? [], query, (p) => p.title).slice(0, 200), [data, query]);
@@ -363,7 +363,7 @@ function VideoInputWidget({ h }: WidgetProps) {
   const connected = new Set((cams ?? []).map((c) => c.id));
   return (
     <div className="wg-column">
-      {current && h > 1 && <img className="wg-camera" src={cameraMjpegUrl(current)} alt="Live camera" />}
+      {current && h > 1 && <img className="wg-camera" src={cameraMjpegUrl(current, { w: 640, fps: 15 })} alt="Live camera" />}
       <div className="wg-list">
         {(inputs ?? []).map((input) => {
           const on = input.device_id === current;

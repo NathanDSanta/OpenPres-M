@@ -14,7 +14,7 @@ import type {
 } from "@/types";
 import { currentLiveTexts, liveTextTail } from "@/api/liveText";
 import { formatClock, formatDuration, timerValue } from "@/lib/format";
-import { getCamera, getMediaImage, getVideo, mediaKind, requestRedraw, syncVideo, videoReady } from "./assets";
+import { assetVersion, getCamera, getMediaImage, getVideo, mediaKind, requestRedraw, syncVideo, videoReady } from "./assets";
 import { DEFAULT_LOOK, defaultBibleLook } from "./defaults";
 import { drawTextLayout, joinLines, layoutText } from "./text";
 
@@ -411,6 +411,48 @@ export interface DrawSceneOptions {
   nativeBase?: boolean;
   /** With nativeBase: the lowest design's background video is drawn natively too; told where. */
   onNativeVideo?: (video: NativeVideo) => void;
+  /**
+   * A canvas's own store for the slides, Bible, announcements, props and mask: while only
+   * what's under them moves (a video, a camera), they are drawn once into it and copied
+   * over every frame, instead of laying out and drawing their text 60 times a second.
+   */
+  layerCache?: LayerCache;
+}
+
+export interface LayerCache {
+  canvas: HTMLCanvasElement | null;
+  key: unknown[];
+}
+
+export function newLayerCache(): LayerCache {
+  return { canvas: null, key: [] };
+}
+
+/** The designs' picture, from the cache when nothing it depends on changed. */
+function cachedLooks(ctx: CanvasRenderingContext2D, cache: LayerCache, scene: RenderScene, draw: (c: CanvasRenderingContext2D) => void) {
+  const { width, height } = ctx.canvas;
+  const m = ctx.getTransform();
+  const key = [scene, width, height, m.a, m.b, m.c, m.d, m.e, m.f, assetVersion()];
+  const fresh = cache.canvas && cache.key.length === key.length && cache.key.every((k, i) => k === key[i]);
+  if (!fresh) {
+    const canvas = cache.canvas ?? document.createElement("canvas");
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const c = canvas.getContext("2d");
+    if (!c) return draw(ctx);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, width, height);
+    c.setTransform(m);
+    draw(c);
+    cache.canvas = canvas;
+    cache.key = key;
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(cache.canvas!, 0, 0);
+  ctx.restore();
 }
 
 /** The designs of a scene from bottom to top, with what each one shows. */
@@ -448,7 +490,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: RenderScene, w: 
     ctx.fillRect(0, 0, w, h);
     drawBackground(ctx, scene.screen.background, scene.background_items, w, h, now, videoScope);
     if (layers.video_input) {
-      const frame = getCamera(layers.video_input.device_id);
+      // As wide as this canvas draws it (in its pixels): a small preview gets a small frame.
+      const frame = getCamera(layers.video_input.device_id, w * Math.abs(ctx.getTransform().a));
       if (frame) drawFitted(ctx, frame, "cover", 0, 0, w, h);
     }
     if (layers.media?.state) {
@@ -464,15 +507,22 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: RenderScene, w: 
     }
   }
   const nativeLook = options.nativeBase && options.onNativeVideo ? lowestLookVideo(scene) : null;
-  sceneLooks(scene, base).forEach(({ look, info }, i) => {
-    const native = i === 0 && look === nativeLook;
-    if (native && look.design.background.type === "media") {
-      const r = lookRect(look, 0, 0, w, h);
-      const bg = look.design.background;
-      options.onNativeVideo?.({ media_id: bg.media_id, x: r.x, y: r.y, w: r.w, h: r.h, fit: bg.fit, loop: bg.loop });
-    }
-    drawLook(ctx, look, 0, 0, w, h, info, native);
-  });
+  const looks = sceneLooks(scene, base);
+  const drawLooks = (c: CanvasRenderingContext2D) =>
+    looks.forEach(({ look, info }, i) => {
+      const native = i === 0 && look === nativeLook;
+      if (native && look.design.background.type === "media") {
+        const r = lookRect(look, 0, 0, w, h);
+        const bg = look.design.background;
+        options.onNativeVideo?.({ media_id: bg.media_id, x: r.x, y: r.y, w: r.w, h: r.h, fit: bg.fit, loop: bg.loop });
+      }
+      drawLook(c, look, 0, 0, w, h, info, native);
+    });
+  // Kept between frames only when they don't move by themselves (no clock, timer, live
+  // text or video inside a design) and something under them does.
+  const still = looks.length > 0 && looks.every(({ look }) => lookMotion(look) === "none");
+  if (options.layerCache && !options.nativeBase && still && sceneMotion(scene) === "fast") cachedLooks(ctx, options.layerCache, scene, drawLooks);
+  else drawLooks(ctx);
   ctx.restore();
 }
 

@@ -19,7 +19,7 @@ import {
   Upload,
   Video,
 } from "lucide-react";
-import { cameraMjpegUrl, devicesApi, liveApi, markChanged, mediaApi, screensApi, useLive } from "@/api";
+import { cameraMjpegUrl, devicesApi, liveApi, markChanged, mediaApi, mediaThumbUrl, screensApi, useLive } from "@/api";
 import { audioApi } from "@/api/audio";
 import { mediaUrl } from "@/api/server";
 import Transport from "@/components/media/Transport";
@@ -52,8 +52,16 @@ export async function setScreenBackground(screen: ScreenView, background: Screen
   markChanged();
 }
 
+/**
+ * A picture's or video's thumbnail (a few kilobytes instead of a 3 MB photo or a video
+ * starting to load); the file itself with a server that makes no thumbnails.
+ */
 function Thumb({ item }: { item: MediaItem }) {
   const Icon = KIND_ICON[item.kind];
+  const [noThumb, setNoThumb] = useState(false);
+  if (item.kind !== "audio" && !noThumb) {
+    return <img className="media-thumb" src={mediaThumbUrl(item.id, 320)} alt="" loading="lazy" decoding="async" crossOrigin="anonymous" draggable={false} onError={() => setNoThumb(true)} />;
+  }
   if (item.kind === "image") return <img className="media-thumb" src={mediaUrl(item.id)} alt="" loading="lazy" crossOrigin="anonymous" draggable={false} />;
   if (item.kind === "video") return <video className="media-thumb" src={`${mediaUrl(item.id)}#t=0.5`} muted preload="metadata" crossOrigin="anonymous" />;
   return (
@@ -220,7 +228,8 @@ function CameraPreview({ device, className, children }: { device: string; classN
   };
   return (
     <div className={`${className} camera-preview`}>
-      <img key={round} src={`${cameraMjpegUrl(device)}${round ? `&round=${round}` : ""}`} alt="" />
+      {/* A tile: a 640 pixel preview, 15 frames a second, instead of the whole camera. */}
+      <img key={round} src={`${cameraMjpegUrl(device, { w: 640, fps: 15 })}${round ? `&round=${round}` : ""}`} alt="" />
       {children}
       <button
         className={`icon-btn camera-preview-refresh${busy ? " busy" : ""}`}
@@ -298,8 +307,8 @@ function VideoInputs() {
 type Selection = { type: "folder"; id: string } | { type: "inputs" };
 
 export default function Media() {
-  const { data: items } = useLive(() => mediaApi.list());
-  const { data: folders } = useLive(() => mediaApi.playlists());
+  const { data: items } = useLive(() => mediaApi.list(), [], ["media"]);
+  const { data: folders } = useLive(() => mediaApi.playlists(), [], ["media"]);
   const { data: audio } = useLive(() => audioApi.get());
   const { data: screens } = useLive(() => screensApi.list());
   const { prompt, confirm } = useDialogs();

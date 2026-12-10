@@ -33,9 +33,19 @@ export function onFontChange(reset: () => void) {
   layoutCacheReset = reset;
 }
 
+let version = 0;
+/** Goes up whenever something other than a camera frame finished loading (pictures, fonts):
+ * pictures of the slides kept between frames are made again then. */
+export function assetVersion(): number {
+  return version;
+}
+
 /** `camera`: only a camera frame changed. */
 function notify(camera = false) {
-  if (!camera) queuedNonCamera = true;
+  if (!camera) {
+    queuedNonCamera = true;
+    version++;
+  }
   if (notifyQueued) return;
   notifyQueued = true;
   requestAnimationFrame(() => {
@@ -204,16 +214,31 @@ interface CameraFeed {
   frame: ImageBitmap | HTMLImageElement | null;
   lastUse: number;
   running: boolean;
+  /** The widest it was drawn lately (pixels; Infinity: the camera's own size), and when. */
+  width: number;
+  widthAt: number;
 }
 const cameras = new Map<string, CameraFeed>();
 
+/** A preview this wide or narrower needs no more than 15 frames a second. */
+const SMALL = 640;
+
+/**
+ * Fetches a camera's frames while it's drawn: each new frame once (the server waits for the
+ * next one), about as wide as it's drawn (a Home preview needs a tenth of a 1080p frame),
+ * at most 30 a second (15 for small previews). With an older server that ignores this, the
+ * same frame isn't decoded again.
+ */
 async function runCamera(device: string, feed: CameraFeed) {
   feed.running = true;
+  let seen: number | undefined;
   while (performance.now() - feed.lastUse < 2500) {
     const started = performance.now();
+    const width = feed.width;
     try {
-      const res = await fetch(cameraFrameUrl(device), { cache: "no-store", credentials: "include" });
-      if (res.status === 200) {
+      const res = await fetch(cameraFrameUrl(device, { w: Number.isFinite(width) ? width : undefined, after: seen }), { cache: "no-store", credentials: "include" });
+      const frame = Number(res.headers.get("x-frame") ?? NaN);
+      if (res.status === 200 && !(Number.isFinite(frame) && frame === seen)) {
         const blob = await res.blob();
         const bitmap = "createImageBitmap" in window ? await createImageBitmap(blob) : null;
         if (bitmap) {
@@ -221,25 +246,37 @@ async function runCamera(device: string, feed: CameraFeed) {
           feed.frame = bitmap;
           notify(true);
         }
+        if (Number.isFinite(frame)) seen = frame;
+      } else if (res.status === 200) {
+        await res.body?.cancel();
       } else if (res.status >= 400) {
         await new Promise((r) => setTimeout(r, 1000));
       }
     } catch {
       await new Promise((r) => setTimeout(r, 1000));
     }
-    const wait = 33 - (performance.now() - started);
+    const gap = width <= SMALL ? 66 : 33;
+    const wait = gap - (performance.now() - started);
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   }
   feed.running = false;
 }
 
-export function getCamera(device: string): ImageBitmap | HTMLImageElement | null {
+/** The camera's latest frame; `width`: how wide (pixels) it's being drawn. */
+export function getCamera(device: string, width?: number): ImageBitmap | HTMLImageElement | null {
   let feed = cameras.get(device);
+  const now = performance.now();
   if (!feed) {
-    feed = { frame: null, lastUse: performance.now(), running: false };
+    feed = { frame: null, lastUse: now, running: false, width: 0, widthAt: 0 };
     cameras.set(device, feed);
   }
-  feed.lastUse = performance.now();
+  feed.lastUse = now;
+  // The widest drawing of the last couple of seconds decides (several canvases may show it).
+  const wanted = width ? Math.round(width) : Infinity;
+  if (wanted >= feed.width || now - feed.widthAt > 2000) {
+    feed.width = wanted;
+    feed.widthAt = now;
+  } else if (wanted === feed.width) feed.widthAt = now;
   if (!feed.running) void runCamera(device, feed);
   return feed.frame;
 }

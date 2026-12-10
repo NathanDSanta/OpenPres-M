@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { libraryApi, playlistApi, useRevision } from "@/api";
+import { LIBRARY_TOPICS, LIST_GAP_MS } from "@/api/events";
 import { search } from "@/lib/search";
 import { useApp } from "@/state/AppContext";
 import type { Library, Playlist, Presentation, PresentationSummary } from "@/types";
@@ -9,7 +10,7 @@ let rememberedSource: Source | null = null;
 
 export function useSongs() {
   const { songsSelection, setSongsSelection } = useApp();
-  const rev = useRevision();
+  const rev = useRevision(LIBRARY_TOPICS, LIST_GAP_MS);
   const [libraries, setLibraries] = useState<Library[]>([]);
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [source, setSource] = useState<Source | null>(rememberedSource);

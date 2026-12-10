@@ -1,6 +1,6 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { RenderScene } from "@/types";
-import { drawScene, sceneMotion } from "@/lib/scene/draw";
+import { drawScene, newLayerCache, sceneMotion } from "@/lib/scene/draw";
 import { useCanvasPainter } from "./useCanvasPainter";
 
 interface SceneCanvasProps {
@@ -15,9 +15,10 @@ interface SceneCanvasProps {
 /** Draws one virtual screen exactly as its presentation window shows it. */
 export default function SceneCanvas({ scene, offset = 0, className = "", fit = "contain" }: SceneCanvasProps) {
   const scope = useId();
+  const [layerCache] = useState(newLayerCache);
   const { width, height } = scene.screen;
   const ref = useCanvasPainter(
-    (ctx) => drawScene(ctx, scene, width, height, Date.now() + offset, scope),
+    (ctx) => drawScene(ctx, scene, width, height, Date.now() + offset, scope, { layerCache }),
     width,
     height,
     sceneMotion(scene),
