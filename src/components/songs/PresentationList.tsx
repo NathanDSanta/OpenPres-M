@@ -35,9 +35,9 @@ export function layerEntries(item: { id: string; layer: string }): MenuEntry[] {
 export default function PresentationList({ presentations, selectedId, loading, hasSource, query, showLibrary, libraryId, onQueryChange, onSelect, onPresent }: PresentationListProps) {
   const menu = useMenu();
   const { confirm } = useDialogs();
-  const { data: themes } = useLive(() => themesApi.list("slides"));
-  const { data: playlists } = useLive(() => playlistApi.list());
-  const { data: libraries } = useLive(() => libraryApi.listLibraries());
+  const { data: themes } = useLive(() => themesApi.list("slides"), [], ["themes"]);
+  const { data: playlists } = useLive(() => playlistApi.list(), [], ["playlists"]);
+  const { data: libraries } = useLive(() => libraryApi.listLibraries(), [], ["libraries"]);
 
   // Where a copy goes: the song's own library.
   const libraryOf = (item: PresentationSummary) => item.library_id ?? libraries?.find((l) => l.name === item.library_name)?.id ?? libraryId ?? null;
