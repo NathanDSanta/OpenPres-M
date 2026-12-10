@@ -1,4 +1,5 @@
 import { Copy, FolderInput, ListPlus, Megaphone, Palette, Play, Presentation as PresentationIcon, Search, Trash2 } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { libraryApi, markChanged, playlistApi, presenterApi, themesApi, useLive } from "@/api";
 import { useMenu, divider, type MenuEntry } from "@/components/ui/Menu";
 import { designMenuEntries } from "@/components/pickers/pickers";
@@ -30,6 +31,44 @@ export function layerEntries(item: { id: string; layer: string }): MenuEntry[] {
     { key: "slides", label: "Presentation (slides layer)", icon: <PresentationIcon size={13} />, checked: item.layer !== "announcements", onSelect: set("slides") },
     { key: "announcements", label: "Announcements layer", icon: <Megaphone size={13} />, checked: item.layer === "announcements", onSelect: set("announcements") },
   ];
+}
+
+/** Space between rows (as in the stylesheet). */
+const ROW_GAP = 4;
+/** Rows drawn above and below the visible ones, so fast scrolling doesn't show gaps. */
+const OVERSCAN = 12;
+
+/**
+ * Which rows of a long list to draw: only those in view (and a few around them). A library
+ * of 10,000 songs drawn whole is 80,000 page elements; typing a letter in the search then
+ * took most of a second on a desktop and several on a tablet.
+ */
+function useWindow(count: number) {
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const firstRow = useRef<HTMLDivElement | null>(null);
+  const [view, setView] = useState({ top: 0, height: 900 });
+  const [rowHeight, setRowHeight] = useState(44);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const update = () => setView({ top: el.scrollTop, height: el.clientHeight });
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, []);
+  // Rows are all as tall (one line, or two with the library's name): measured from one.
+  useLayoutEffect(() => {
+    const h = firstRow.current?.offsetHeight;
+    if (h && h + ROW_GAP !== rowHeight) setRowHeight(h + ROW_GAP);
+  });
+  const first = Math.max(0, Math.floor(view.top / rowHeight) - OVERSCAN);
+  const last = Math.min(count, Math.ceil((view.top + view.height) / rowHeight) + OVERSCAN);
+  return { scroller, firstRow, first, last, before: first * rowHeight, after: (count - last) * rowHeight };
 }
 
 export default function PresentationList({ presentations, selectedId, loading, hasSource, query, showLibrary, libraryId, onQueryChange, onSelect, onPresent }: PresentationListProps) {
@@ -89,6 +128,7 @@ export default function PresentationList({ presentations, selectedId, loading, h
     },
   ];
 
+  const shown = useWindow(presentations.length);
   return (
     <section className="panel presentation-list-panel">
       <header className="panel-header">
@@ -99,18 +139,20 @@ export default function PresentationList({ presentations, selectedId, loading, h
         <span className="presentation-count">{presentations.length}</span>
       </header>
 
-      <div className="presentation-list">
+      <div className="presentation-list" ref={shown.scroller}>
         {loading && <p className="presentation-list-message">Loading presentations…</p>}
         {!loading && !hasSource && <p className="presentation-list-message">No libraries or playlists available.</p>}
         {!loading && hasSource && presentations.length === 0 && <p className="presentation-list-message">{query ? "Nothing matches your search." : "No presentations here."}</p>}
 
-        {!loading &&
-          presentations.map((item) => {
+        {!loading && presentations.length > 0 && (
+          <div className="presentation-rows" style={{ paddingTop: shown.before, paddingBottom: shown.after }}>
+          {presentations.slice(shown.first, shown.last).map((item, i) => {
             const active = selectedId === item.id;
             const isAnnouncement = item.layer === "announcements";
             return (
               <div
                 key={item.id}
+                ref={i === 0 ? shown.firstRow : undefined}
                 role="button"
                 tabIndex={0}
                 className={`presentation-row${active ? " active" : ""}`}
@@ -149,6 +191,8 @@ export default function PresentationList({ presentations, selectedId, loading, h
               </div>
             );
           })}
+          </div>
+        )}
       </div>
       {menu.element}
     </section>
