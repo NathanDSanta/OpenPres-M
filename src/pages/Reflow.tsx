@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import Select from "@/components/ui/Select";
 import { Search } from "lucide-react";
 import { libraryApi, markChanged, useLive } from "@/api";
+import { LIBRARY_TOPICS, LIST_GAP_MS } from "@/api/events";
 import { mediaUrl } from "@/api/server";
 import { usePresentationTheme } from "@/hooks/usePresentationTheme";
 import PresentationPreview from "@/components/songs/PresentationPreview";
@@ -49,7 +50,7 @@ const sanitize = (text: string) =>
     .join("\n");
 
 function PresentationSearch({ onPick }: { onPick: (id: string) => void }) {
-  const { data } = useLive(() => libraryApi.listAllPresentations());
+  const { data } = useLive(() => libraryApi.listAllPresentations(), [], LIBRARY_TOPICS, { minGapMs: LIST_GAP_MS });
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const results = useMemo(() => search(data ?? [], query, (p) => p.title).slice(0, 12), [data, query]);

@@ -69,24 +69,47 @@ function start() {
     };
     connect();
   }
-  // Safety net (missed events, sleeping laptops, timers that only tick client-side).
+  // Safety net (missed events, sleeping laptops, timers that only tick client-side). A newer
+  // revision seen here usually is a change whose event is on its way: it gets a moment to
+  // arrive with its topics, because a change without topics reloads every page.
   setInterval(() => {
     apiGet<{ revision: number }>("/revision")
-      .then((r) => bump(r.revision))
+      .then((r) => {
+        if (r.revision > revision) setTimeout(() => r.revision > revision && bump(r.revision), 1500);
+        else if (r.revision < revision) bump(r.revision); // the server restarted
+      })
       .catch(() => undefined);
   }, 4000);
 }
 
-/** The current revision; with topics, it only moves when one of them changes. */
-export function useRevision(topics?: readonly string[]): number {
+/**
+ * The current revision; with topics, it only moves when one of them changes. With
+ * `minGapMs`, it moves at most that often (the last change is never lost): for data that is
+ * expensive to reload, like a song list during an import of hundreds of songs.
+ */
+export function useRevision(topics?: readonly string[], minGapMs = 0): number {
   start();
-  return useSyncExternalStore(
+  const live = useSyncExternalStore(
     (l) => {
       listeners.add(l);
       return () => listeners.delete(l);
     },
     () => revisionOf(topics),
   );
+  const [shown, setShown] = useState(live);
+  const last = useRef(0);
+  useEffect(() => {
+    if (!minGapMs || live === shown) return;
+    const show = () => {
+      last.current = performance.now();
+      setShown(live);
+    };
+    const wait = last.current + minGapMs - performance.now();
+    if (wait <= 0) return show();
+    const timer = setTimeout(show, wait);
+    return () => clearTimeout(timer);
+  }, [live, shown, minGapMs]);
+  return minGapMs ? shown : live;
 }
 
 /** Notifies listeners locally right away (after our own requests). */
@@ -104,8 +127,8 @@ export function markTopicsChanged(topics: string[]) {
  * those areas changes, e.g. ["audio"]). Never runs two requests at once: changes during a
  * request trigger exactly one follow-up.
  */
-export function useLive<T>(load: () => Promise<T>, deps: unknown[] = [], topics?: readonly string[]) {
-  const rev = useRevision(topics);
+export function useLive<T>(load: () => Promise<T>, deps: unknown[] = [], topics?: readonly string[], options: { minGapMs?: number } = {}) {
+  const rev = useRevision(topics, options.minGapMs);
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -181,3 +204,10 @@ export const SCENE_TOPICS = [
 
 /** Everything about the show (what's on screens, songs, playlists, media...). */
 export const SHOW_TOPICS = [...SCENE_TOPICS, "playlists"] as const;
+
+/**
+ * What song lists show. Lists reload only when one of these changes (not at every slide
+ * change or fader move: with 10,000 songs a list is 2 MB), and at most once a second.
+ */
+export const LIBRARY_TOPICS = ["libraries", "presentations", "playlists"] as const;
+export const LIST_GAP_MS = 1000;

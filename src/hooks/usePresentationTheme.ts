@@ -9,7 +9,7 @@ export function usePresentationTheme(presentation: Presentation | null) {
 
   const themeId = presentation?.metadata.theme;
 
-  const rev = useRevision();
+  const rev = useRevision(["themes"]);
   useEffect(() => {
     let cancelled = false;
 

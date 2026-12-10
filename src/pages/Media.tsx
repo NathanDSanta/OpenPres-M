@@ -298,8 +298,8 @@ function VideoInputs() {
 type Selection = { type: "folder"; id: string } | { type: "inputs" };
 
 export default function Media() {
-  const { data: items } = useLive(() => mediaApi.list());
-  const { data: folders } = useLive(() => mediaApi.playlists());
+  const { data: items } = useLive(() => mediaApi.list(), [], ["media"]);
+  const { data: folders } = useLive(() => mediaApi.playlists(), [], ["media"]);
   const { data: audio } = useLive(() => audioApi.get());
   const { data: screens } = useLive(() => screensApi.list());
   const { prompt, confirm } = useDialogs();
