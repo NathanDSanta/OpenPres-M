@@ -74,7 +74,6 @@ function useWindow(count: number) {
 export default function PresentationList({ presentations, selectedId, loading, hasSource, query, showLibrary, libraryId, onQueryChange, onSelect, onPresent }: PresentationListProps) {
   const menu = useMenu();
   const { confirm } = useDialogs();
-  const shown = useWindow(presentations.length);
   const { data: themes } = useLive(() => themesApi.list("slides"));
   const { data: playlists } = useLive(() => playlistApi.list());
   const { data: libraries } = useLive(() => libraryApi.listLibraries());
@@ -129,6 +128,7 @@ export default function PresentationList({ presentations, selectedId, loading, h
     },
   ];
 
+  const shown = useWindow(presentations.length);
   return (
     <section className="panel presentation-list-panel">
       <header className="panel-header">
