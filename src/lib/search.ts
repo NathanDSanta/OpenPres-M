@@ -18,21 +18,30 @@ export function normalize(input: string): string {
     .trim();
 }
 
-/**
- * Scores how well `text` matches `query` (0 = no match). Every query word must appear;
- * whole-title, prefix and word-start matches rank higher.
- */
-export function score(query: string, text: string): number {
-  const q = normalize(query);
-  if (!q) return 1;
-  const t = normalize(text);
+/** Normalized titles (and their words), kept: a search of 10,000 titles normalized each of
+ * them again at every keystroke, and the query once per title. */
+const prepared = new Map<string, { t: string; words: string[] }>();
+
+function prepare(text: string) {
+  let p = prepared.get(text);
+  if (!p) {
+    if (prepared.size > 50_000) prepared.clear();
+    const t = normalize(text);
+    p = { t, words: t ? t.split(" ") : [] };
+    prepared.set(text, p);
+  }
+  return p;
+}
+
+/** `score` with the query normalized (`q`) and split into words (`parts`) once. */
+function scorePrepared(q: string, parts: string[], text: string): number {
+  const { t, words } = prepare(text);
   if (!t) return 0;
   if (t === q) return 1000;
   let total = 0;
   if (t.startsWith(q)) total += 400;
   else if (t.includes(q)) total += 200;
-  const words = t.split(" ");
-  for (const part of q.split(" ")) {
+  for (const part of parts) {
     if (words.some((w) => w === part)) total += 40;
     else if (words.some((w) => w.startsWith(part))) total += 25;
     else if (t.includes(part)) total += 10;
@@ -42,11 +51,23 @@ export function score(query: string, text: string): number {
   return total - Math.min(t.length, 100) / 10;
 }
 
+/**
+ * Scores how well `text` matches `query` (0 = no match). Every query word must appear;
+ * whole-title, prefix and word-start matches rank higher.
+ */
+export function score(query: string, text: string): number {
+  const q = normalize(query);
+  if (!q) return 1;
+  return scorePrepared(q, q.split(" "), text);
+}
+
 /** Items matching `query`, best first. */
 export function search<T>(items: T[], query: string, text: (item: T) => string): T[] {
-  if (!normalize(query)) return items;
+  const q = normalize(query);
+  if (!q) return items;
+  const parts = q.split(" ");
   return items
-    .map((item) => ({ item, s: score(query, text(item)) }))
+    .map((item) => ({ item, s: scorePrepared(q, parts, text(item)) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)
     .map((x) => x.item);
