@@ -490,7 +490,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: RenderScene, w: 
     ctx.fillRect(0, 0, w, h);
     drawBackground(ctx, scene.screen.background, scene.background_items, w, h, now, videoScope);
     if (layers.video_input) {
-      const frame = getCamera(layers.video_input.device_id);
+      // As wide as this canvas draws it (in its pixels): a small preview gets a small frame.
+      const frame = getCamera(layers.video_input.device_id, w * Math.abs(ctx.getTransform().a));
       if (frame) drawFitted(ctx, frame, "cover", 0, 0, w, h);
     }
     if (layers.media?.state) {

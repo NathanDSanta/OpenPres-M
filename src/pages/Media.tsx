@@ -220,7 +220,8 @@ function CameraPreview({ device, className, children }: { device: string; classN
   };
   return (
     <div className={`${className} camera-preview`}>
-      <img key={round} src={`${cameraMjpegUrl(device)}${round ? `&round=${round}` : ""}`} alt="" />
+      {/* A tile: a 640 pixel preview, 15 frames a second, instead of the whole camera. */}
+      <img key={round} src={`${cameraMjpegUrl(device, { w: 640, fps: 15 })}${round ? `&round=${round}` : ""}`} alt="" />
       {children}
       <button
         className={`icon-btn camera-preview-refresh${busy ? " busy" : ""}`}
