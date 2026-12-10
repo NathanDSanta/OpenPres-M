@@ -33,9 +33,19 @@ export function onFontChange(reset: () => void) {
   layoutCacheReset = reset;
 }
 
+let version = 0;
+/** Goes up whenever something other than a camera frame finished loading (pictures, fonts):
+ * pictures of the slides kept between frames are made again then. */
+export function assetVersion(): number {
+  return version;
+}
+
 /** `camera`: only a camera frame changed. */
 function notify(camera = false) {
-  if (!camera) queuedNonCamera = true;
+  if (!camera) {
+    queuedNonCamera = true;
+    version++;
+  }
   if (notifyQueued) return;
   notifyQueued = true;
   requestAnimationFrame(() => {
