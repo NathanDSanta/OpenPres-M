@@ -37,6 +37,8 @@
   flex: 1 1 auto;
   gap: 5px;
   min-width: 0;
+  /* Room inside the scrolling box, which would cut off the chips' borders. */
+  padding: 3px 2px;
   overflow-x: auto;
   scrollbar-width: none;
 }
