@@ -1,4 +1,4 @@
-import { BookOpen, CalendarClock, FilePenLine, Images, Languages, LayoutDashboard, Library, Palette, Projector, Radio, SlidersVertical, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarClock, FilePenLine, Images, Languages, LayoutDashboard, Library, Palette, Projector, Radio, SlidersVertical, Zap, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   name: string;
@@ -22,5 +22,6 @@ export const NAVIGATION: NavItem[] = [
   { name: "Audio", path: "/audio", icon: SlidersVertical, hint: "The mixer: inputs, buses and outputs" },
   { name: "Translation", path: "/translation", icon: Languages, hint: "Language tracks that phones listen to: an interpreter's microphone, by bus" },
   { name: "Services", path: "/services", icon: CalendarClock, hint: "The weekly and special services, and the timers that count down to them" },
+  { name: "Macros", path: "/macros", icon: Zap, hint: "Several steps from one button, a shortcut or by themselves" },
   { name: "Stream", path: "/live", icon: Radio, hint: "The livestream and the recording", group: true },
 ];
