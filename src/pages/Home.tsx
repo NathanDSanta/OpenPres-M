@@ -13,7 +13,7 @@ import { contextEntries } from "@/components/global/ContextMenu";
 import { newId } from "@/lib/scene/defaults";
 import { notifyError, useDialogs } from "@/state/Dialogs";
 import { useManager } from "@/state/Manager";
-import { modeInfo, widgetAllowed, type Mode } from "@/lib/manager";
+import { MODES, modeInfo, widgetAllowed, type Mode } from "@/lib/manager";
 import "@/styles/Home.css";
 import { nextName } from "@/lib/duplicate";
 
@@ -82,8 +82,12 @@ export default function Home() {
   const { confirm, notify } = useDialogs();
   const { mode, admin } = useManager();
   const [store, setStore] = useState<DashboardPresets | null>(null);
+  /** Admin: the server's default of a mode, opened to edit instead of this machine's dashboards. */
+  const [design, setDesign] = useState<{ mode: Mode; ws: Workspace; changed: boolean } | null>(null);
   const active = store ? (store.presets.find((p) => p.id === store.active) ?? store.presets[0]) : null;
-  const workspace = active?.workspace ?? null;
+  const workspace = design?.ws ?? active?.workspace ?? null;
+  /** The mode whose widgets are shown: the one being designed, or this machine's. */
+  const view = design?.mode ?? mode;
   /** Changes the dashboard being shown (the active preset). */
   const setWorkspace = useCallback((next: SetStateAction<Workspace | null>) => {
     setStore((s) => {
@@ -114,7 +118,12 @@ export default function Home() {
   const areaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!editing) setDesign(null);
+  }, [editing]);
+
+  useEffect(() => {
     setStore(null);
+    setDesign(null);
     const local = loadPresets(mode, newId);
     if (local) setStore(local);
     else void serverDashboard(mode).then((ws) => setStore(single(newId(), ws)));
@@ -172,15 +181,40 @@ export default function Home() {
   const stepX = size.w + GAP;
   const stepY = size.h + GAP;
 
-  const update = (patch: Partial<Workspace>) => setWorkspace((ws) => (ws ? { ...ws, ...patch } : ws));
+  const setDesignWs = (next: SetStateAction<Workspace | null>) =>
+    setDesign((d) => d && { ...d, ws: (typeof next === "function" ? next(d.ws) : next) ?? d.ws, changed: true });
+  const setShown = design ? setDesignWs : setWorkspace;
+  /** Leaving a designed default with changes not saved asks first. */
+  const leaveDesign = async () =>
+    !design?.changed ||
+    (await confirm({ title: `Discard the changes to the ${modeInfo(design.mode).name} default?`, message: "They weren't saved on the server.", confirmLabel: "Discard", danger: true }));
+  const openDesign = async (m: Mode | "machine") => {
+    if (!(await leaveDesign())) return;
+    if (m === "machine") setDesign(null);
+    else setDesign({ mode: m, ws: await serverDashboard(m), changed: false });
+  };
+  const saveDesign = (m: Mode, ws: Workspace) =>
+    void confirm({
+      title: `Make this the default ${modeInfo(m).name} dashboard?`,
+      message: "It's saved on the server. Each machine keeps its own until someone resets it there.",
+      confirmLabel: "Save as default",
+    }).then((ok) => {
+      if (!ok) return;
+      void serverApi.setDefaultDashboard(m, ws).then(() => {
+        notify("Saved as the server's default.", "ok");
+        setDesign((d) => (d && d.mode === m ? { ...d, changed: false } : d));
+      }, notifyError);
+    });
+
+  const update = (patch: Partial<Workspace>) => setShown((ws) => (ws ? { ...ws, ...patch } : ws));
   const setWidgets = (widgets: WidgetInstance[]) => update({ widgets });
 
   /** Widget settings changed from inside a widget (e.g. which playlist it shows). */
   const setConfig = (id: string, patch: Record<string, unknown>) =>
-    setWorkspace((ws) => ws && { ...ws, widgets: ws.widgets.map((x) => (x.id === id ? { ...x, config: { ...x.config, ...patch } } : x)) });
+    setShown((ws) => ws && { ...ws, widgets: ws.widgets.map((x) => (x.id === id ? { ...x, config: { ...x.config, ...patch } } : x)) });
 
   // What's on the grid. Only these take up squares (shownWidgets).
-  const visible = shownWidgets(workspace.widgets, cols, rows, (type) => widgetAllowed(mode, type));
+  const visible = shownWidgets(workspace.widgets, cols, rows, (type) => widgetAllowed(view, type));
   const shownIds = new Set(visible.map((x) => x.id));
 
   const addWidget = (type: string) => {
@@ -230,7 +264,7 @@ export default function Home() {
   };
 
   // A dashboard brought from another mode only shows what this mode works with.
-  const hidden = workspace.widgets.filter((x) => widgetAllowed(mode, x.type) && !shownIds.has(x.id)).length;
+  const hidden = workspace.widgets.filter((x) => widgetAllowed(view, x.type) && !shownIds.has(x.id)).length;
   const pos = (r: Rect) => ({ left: r.x * stepX, top: r.y * stepY, width: spanPx(r.w, size.w), height: spanPx(r.h, size.h) });
   const settingsWidget = workspace.widgets.find((x) => x.id === settingsFor);
   const settingsDef = settingsWidget && widgetDef(settingsWidget.type);
@@ -257,6 +291,18 @@ export default function Home() {
       <header className="home-toolbar">
         {editing ? (
           <>
+            {admin && (
+              <Select
+                small
+                className="home-design-select"
+                title="Edit this machine's dashboards or the server's default of a mode"
+                value={design?.mode ?? "machine"}
+                options={[{ value: "machine" as const, label: "This machine" }, ...MODES.map((m) => ({ value: m.id, label: m.name, group: "Server default" }))]}
+                renderValue={(o) => (o && o.value !== "machine" ? `${o.label} default` : "This machine")}
+                onChange={(v) => void openDesign(v)}
+              />
+            )}
+            {!design && (
             <div className="home-preset-switcher" title="Dashboards of this mode">
               <button className="icon-btn" onClick={() => step(-1)} disabled={store.presets.length < 2} aria-label="Previous dashboard">
                 <ChevronLeft size={16} />
@@ -286,6 +332,7 @@ export default function Home() {
                 </button>
               </span>
             </div>
+            )}
             <div className="home-toolbar-group">
               {stepper("Columns", cols, 2, 24, (v) => update({ cols: v }), usedCols)}
               {stepper("Rows", rows, 1, 40, (v) => update({ rows: v }), usedRows)}
@@ -298,6 +345,31 @@ export default function Home() {
               <button className="btn btn-small" onClick={() => setPalette(true)}>
                 <Plus size={14} /> Add widget
               </button>
+              {design ? (
+                <>
+                  <button
+                    className="btn btn-small"
+                    title="Remove the server's default: machines that reset get the built-in one"
+                    onClick={() =>
+                      void confirm({
+                        title: `Reset the ${modeInfo(design.mode).name} default?`,
+                        message: "The server's default for this mode is removed and the built-in one is used again.",
+                        confirmLabel: "Reset",
+                        danger: true,
+                      }).then((ok) => {
+                        const m = design.mode;
+                        if (ok) void serverApi.clearDefaultDashboard(m).then(() => serverDashboard(m)).then((ws) => setDesign({ mode: m, ws, changed: false }), notifyError);
+                      })
+                    }
+                  >
+                    <CloudDownload size={14} /> Reset
+                  </button>
+                  <button className="btn btn-small" disabled={!design.changed} title="Every machine that resets gets this dashboard for this mode" onClick={() => saveDesign(design.mode, design.ws)}>
+                    <CloudUpload size={14} /> Save as default
+                  </button>
+                </>
+              ) : (
+              <>
               <button
                 className="btn btn-small"
                 title="Replace this dashboard with the server's default for this mode"
@@ -313,23 +385,13 @@ export default function Home() {
                 <CloudDownload size={14} /> Reset to default
               </button>
               {admin && (
-                <button
-                  className="btn btn-small"
-                  title="Every machine that resets gets this dashboard for this mode"
-                  onClick={() =>
-                    void confirm({
-                      title: `Make this the default ${modeInfo(mode).name} dashboard?`,
-                      message: "It's saved on the server. Each machine keeps its own until someone resets it there.",
-                      confirmLabel: "Save as default",
-                    }).then((ok) => {
-                      if (ok) void serverApi.setDefaultDashboard(mode, workspace).then(() => notify("Saved as the server's default.", "ok"), notifyError);
-                    })
-                  }
-                >
+                <button className="btn btn-small" title="Every machine that resets gets this dashboard for this mode" onClick={() => saveDesign(mode, workspace)}>
                   <CloudUpload size={14} /> Save as default
                 </button>
               )}
-              <button className="btn btn-small btn-primary" onClick={() => setEditing(false)}>
+              </>
+              )}
+              <button className="btn btn-small btn-primary" onClick={() => void leaveDesign().then((ok) => ok && setEditing(false))}>
                 <Check size={14} /> Done
               </button>
             </div>
@@ -369,11 +431,11 @@ export default function Home() {
                     { key: "w-title", label: def?.title ?? widget.type, disabled: true, icon: Icon ? <Icon size={13} /> : undefined },
                     ...(def?.settings ? [{ key: "w-settings", label: "Widget settings…", icon: <Settings2 size={13} />, onSelect: () => setSettingsFor(widget.id) }] : []),
                     { key: "w-edit", label: editing ? "Done editing" : "Edit layout", icon: editing ? <Check size={13} /> : <LayoutGrid size={13} />, onSelect: () => setEditing(!editing) },
-                    ...(store.presets.length > 1
+                    ...(store.presets.length > 1 && !design
                       ? [{ key: "w-dashboards", label: "Switch dashboard", icon: <LayoutDashboard size={13} />, children: store.presets.map((p) => ({ key: p.id, label: p.name, checked: p.id === active.id, onSelect: () => switchTo(p.id) })) }]
                       : []),
                     { key: "w-add", label: "Add a widget…", icon: <Plus size={13} />, onSelect: () => setPalette(true) },
-                    { key: "w-duplicate", label: "Duplicate this dashboard", icon: <Copy size={13} />, onSelect: duplicatePreset },
+                    ...(design ? [] : [{ key: "w-duplicate", label: "Duplicate this dashboard", icon: <Copy size={13} />, onSelect: duplicatePreset }]),
                     { key: "w-remove", label: "Remove this widget", icon: <Trash2 size={13} />, danger: true, onSelect: () => setWidgets(workspace.widgets.filter((x) => x.id !== widget.id)) },
                   ])
                 }
@@ -409,7 +471,7 @@ export default function Home() {
       </div>
 
       {palette && (
-        <WidgetPalette defs={WIDGETS.filter((d) => !d.hidden && widgetAllowed(mode, d.type))} cell={size} onAdd={addWidget} onClose={() => setPalette(false)} />
+        <WidgetPalette defs={WIDGETS.filter((d) => !d.hidden && widgetAllowed(view, d.type))} cell={size} onAdd={addWidget} onClose={() => setPalette(false)} />
       )}
       {settingsWidget && settingsDef?.settings && (
         <Modal
