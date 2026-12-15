@@ -1,9 +1,9 @@
-import { Check, Copy, FolderInput, ListPlus, Megaphone, Palette, Play, Presentation as PresentationIcon, Search, Trash2 } from "lucide-react";
+import { Check, Copy, FolderInput, ListPlus, Megaphone, Palette, Pencil, Play, Presentation as PresentationIcon, Search, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { libraryApi, markChanged, playlistApi, presenterApi, themesApi, useLive } from "@/api";
 import { useMenu, divider, type MenuEntry } from "@/components/ui/Menu";
 import { designMenuEntries } from "@/components/pickers/pickers";
-import { addToPlaylist, moveInPlaylist, moveToLibrary, setPresentationDesign, setPresentationLayer, setSung } from "@/lib/presentations";
+import { addToPlaylist, moveInPlaylist, moveToLibrary, renamePresentation, setPresentationDesign, setPresentationLayer, setSung } from "@/lib/presentations";
 import { duplicatePresentation } from "@/lib/duplicate";
 import { notifyError, useDialogs } from "@/state/Dialogs";
 import type { Playlist, PresentationSummary } from "@/types";
@@ -88,7 +88,7 @@ export default function PresentationList({ presentations, selectedId, loading, h
     const row = draggedRow(e, listId);
     void (row !== null ? moveInPlaylist(listId, row, to) : addToPlaylist(listId, id, to)).catch(notifyError);
   };
-  const { confirm } = useDialogs();
+  const { confirm, prompt } = useDialogs();
   const { data: themes } = useLive(() => themesApi.list("slides"), [], ["themes"]);
   const { data: playlists } = useLive(() => playlistApi.list(), [], ["playlists"]);
   const { data: libraries } = useLive(() => libraryApi.listLibraries(), [], ["libraries"]);
@@ -119,6 +119,15 @@ export default function PresentationList({ presentations, selectedId, loading, h
       label: "Move to library",
       icon: <FolderInput size={13} />,
       children: (libraries ?? []).map((l) => ({ key: l.id, label: l.name, checked: l.name === item.library_name, onSelect: () => void moveToLibrary(item.id, l.id).catch(notifyError) })),
+    },
+    {
+      key: "rename",
+      label: "Rename",
+      icon: <Pencil size={13} />,
+      onSelect: () =>
+        void prompt({ title: "Rename", value: item.title, confirmLabel: "Rename" }).then((title) => {
+          if (title?.trim() && title.trim() !== item.title) void renamePresentation(item.id, title).catch(notifyError);
+        }),
     },
     {
       key: "duplicate",

@@ -11,6 +11,12 @@ export async function updateMetadata(id: string, change: (metadata: Record<strin
   return saved;
 }
 
+/** A new title (the name shown everywhere; the file keeps its name). */
+export const renamePresentation = (id: string, title: string) =>
+  updateMetadata(id, (m) => {
+    m.title = title.trim();
+  });
+
 export const setPresentationLayer = (id: string, layer: "slides" | "announcements") =>
   updateMetadata(id, (m) => {
     m.layer = layer;

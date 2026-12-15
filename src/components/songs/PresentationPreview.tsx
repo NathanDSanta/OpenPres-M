@@ -1,6 +1,6 @@
 import type { DesignRef, Presentation } from "@/types";
 import { DesignPicker } from "@/components/pickers/pickers";
-import { setPresentationDesign } from "@/lib/presentations";
+import { renamePresentation, setPresentationDesign } from "@/lib/presentations";
 import { notifyError } from "@/state/Dialogs";
 import { usePresentationTheme } from "@/hooks/usePresentationTheme";
 import { ArrangementEditor } from "@/components/arrangements/ArrangementEditor";
@@ -27,12 +27,33 @@ export default function PresentationPreview({ presentation, loading, liveOnDoubl
   const designId = presentation.metadata.design ?? theme?.designs[0]?.id ?? "";
   const value: DesignRef | null = presentation.metadata.theme && designId ? { theme_id: presentation.metadata.theme, design_id: designId } : null;
   const perGroup = Object.keys(presentation.metadata).some((k) => k.startsWith("design@"));
+  const title = presentation.metadata.title ?? presentation.nameid;
 
   return (
     <section className="panel presentation-preview-panel">
       <header className="preview-heading">
         <div>
-          <h2>{presentation.metadata.title ?? presentation.nameid}</h2>
+          <h2>
+            <input
+              key={`${presentation.id}:${title}`}
+              className="preview-title"
+              defaultValue={title}
+              aria-label="Title"
+              title="Click to rename"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key === "Escape") {
+                  e.currentTarget.value = title;
+                  e.currentTarget.blur();
+                }
+              }}
+              onBlur={(e) => {
+                const next = e.currentTarget.value.trim();
+                if (!next) e.currentTarget.value = title;
+                else if (next !== title) void renamePresentation(presentation.id, next).catch(notifyError);
+              }}
+            />
+          </h2>
           <span>{theme ? `${theme.name}${perGroup ? " · some groups use their own design" : ""}` : "Default look"}</span>
         </div>
         <div className="preview-look" title="Theme, then the design used on every slide">

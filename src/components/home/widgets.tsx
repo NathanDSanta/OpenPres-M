@@ -23,6 +23,7 @@ import {
   MonitorPlay,
   Music2,
   Pause,
+  Pencil,
   Play,
   Presentation,
   Radio,
@@ -69,13 +70,13 @@ import { BusStrip } from "@/components/audio/BusStrip";
 import Select from "@/components/ui/Select";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { contextEntries } from "@/components/global/ContextMenu";
-import { addToPlaylist, moveInPlaylist, setSung } from "@/lib/presentations";
+import { addToPlaylist, moveInPlaylist, renamePresentation, setSung } from "@/lib/presentations";
 import { PLAYLIST_ROW_DRAG, PRESENTATION_DRAG, draggedRow, dropAt } from "@/components/songs/SourceSelector";
 import { useApp } from "@/state/AppContext";
 import { useScene, useNow } from "@/hooks/useScene";
 import { formatClock, formatDuration, timerValue } from "@/lib/format";
 import { search } from "@/lib/search";
-import { notifyError } from "@/state/Dialogs";
+import { notifyError, useDialogs } from "@/state/Dialogs";
 import type { PlayerSlot, PresenterTarget } from "@/types";
 
 export interface WidgetProps {
@@ -236,6 +237,7 @@ function SongRows({ items, liveIds, playlist }: { items: SongItem[]; liveIds: st
   const [over, setOver] = useState<number | null>(null);
   const { data: playlists } = useLive(() => playlistApi.list(), [], ["playlists"]);
   const { setSongsSelection, setReflowSelection } = useApp();
+  const { prompt } = useDialogs();
   const navigate = useNavigate();
   const present = (id: string) => run(presenterApi.load({ presentation_id: id, index: 0, playlist_id: playlist?.id }));
   const menuFor = (p: { id: string; title: string }): MenuEntry[] => [
@@ -265,6 +267,15 @@ function SongRows({ items, liveIds, playlist }: { items: SongItem[]; liveIds: st
         setReflowSelection(p.id);
         navigate("/reflow");
       },
+    },
+    {
+      key: "rename",
+      label: "Rename",
+      icon: <Pencil size={13} />,
+      onSelect: () =>
+        void prompt({ title: "Rename", value: p.title, confirmLabel: "Rename" }).then((title) => {
+          if (title?.trim() && title.trim() !== p.title) void renamePresentation(p.id, title).catch(notifyError);
+        }),
     },
   ];
   return (
