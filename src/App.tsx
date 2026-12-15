@@ -16,6 +16,7 @@ import { initServer } from "./api/server";
 import { useMediaIndex } from "./hooks/useMediaIndex";
 import { ManagerGate, useManager } from "./state/Manager";
 import { canOpen } from "./lib/manager";
+import { useTouchInterface } from "./lib/touch";
 
 import Home from "./pages/Home";
 import Songs from "./pages/Songs";
@@ -33,6 +34,7 @@ import PresentationWindow from "./pages/PresentationWindow";
 import Viewer from "./pages/Viewer";
 import Launcher from "./pages/Launcher";
 import ServerSetup from "./pages/ServerSetup";
+import Touch from "./pages/Touch";
 
 import "./App.css";
 import "./styles/ui.css";
@@ -47,6 +49,13 @@ function Allowed({ path, children }: { path: string; children: React.ReactNode }
 function HomeForMode() {
   const { mode } = useManager();
   return <Home key={mode} />;
+}
+
+/** Phones and tablets get the touch interface (unless they switched to the full one). */
+function Interface() {
+  const touch = useTouchInterface();
+  const { mode } = useManager();
+  return touch ? <Touch key={mode} /> : <AppShell />;
 }
 
 function AppShell() {
@@ -130,7 +139,7 @@ function ServedApp() {
             <ManagerGate>
               <DialogsProvider>
                 <AppProvider>
-                  <AppShell />
+                  <Interface />
                 </AppProvider>
               </DialogsProvider>
             </ManagerGate>
