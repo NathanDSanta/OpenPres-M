@@ -137,6 +137,9 @@ export interface ServerInfo {
   auto_update: boolean;
   /** The admin chose betas for this server, the Manager and the apps (servers from 0.7 on). */
   beta_program?: boolean;
+  /** The arrangement songs are presented with when they have no default of their own and
+   *  have one of this name ("" for the written order). Servers that don't say can't. */
+  default_arrangement?: string;
 }
 
 /** A newer version of OpenPres (GitHub Releases). */
