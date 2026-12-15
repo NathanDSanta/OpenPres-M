@@ -491,20 +491,57 @@ function VideoInputWidget({ h }: WidgetProps) {
 
 // ---------------- audio ----------------
 
+/** The buses a bus widget shows, in order (older widgets only have `bus`). */
+function widgetBuses(config: Record<string, unknown>): number[] {
+  const list = Array.isArray(config.buses) ? config.buses.map((n) => num(n, 1)) : [num(config.bus, 1)];
+  return list.map((n) => Math.min(16, Math.max(1, n)));
+}
+
+/** `bus` stays the first one, so an older manager still shows that. */
+const busesPatch = (buses: number[]) => ({ buses, bus: buses[0] });
+
 function BusWidget({ config, setConfig }: WidgetProps) {
   const { data: view, setData } = useLive(() => audioApi.get(), [], ["audio", "devices"]);
   const buses = useBuses(view);
   if (!view) return null;
-  const number = Math.min(16, Math.max(1, num(config.bus, 1)));
+  const list = widgetBuses(config);
   return (
-    <div className="wg-column">
-      <Select
-        small
-        value={String(number)}
-        options={buses.options(number)}
-        onChange={(v) => setConfig({ bus: Number(v) })}
-      />
-      <BusStrip number={number} view={view} compact onChange={setData} />
+    <div className="wg-buses">
+      {list.map((number, i) => (
+        <div className="wg-column" key={i}>
+          <Select
+            small
+            value={String(number)}
+            options={buses.options(number)}
+            onChange={(v) => setConfig(busesPatch(list.map((n, j) => (j === i ? Number(v) : n))))}
+          />
+          <BusStrip number={number} view={view} compact onChange={setData} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BusSettings({ config, setConfig }: WidgetProps) {
+  const { data: view } = useLive(() => audioApi.get(), [], ["audio", "devices"]);
+  const buses = useBuses(view);
+  const list = widgetBuses(config);
+  // Kept while the settings are open, so a bus that is unticked stays in the list.
+  const [opened] = useState(list);
+  const choices = [...new Set([...buses.shown, ...opened, ...list])].sort((a, b) => a - b);
+  const toggle = (n: number) => {
+    const next = list.includes(n) ? list.filter((x) => x !== n) : [...list, n].sort((a, b) => a - b);
+    if (next.length) setConfig(busesPatch(next));
+  };
+  return (
+    <div className="field">
+      <label>Buses</label>
+      {choices.map((n) => (
+        <label key={n} className="check">
+          <input type="checkbox" checked={list.includes(n)} onChange={() => toggle(n)} />
+          {n}. {view?.config.buses[n - 1]?.name ?? `Bus ${n}`}
+        </label>
+      ))}
     </div>
   );
 }
@@ -685,11 +722,12 @@ function StreamWidget({ w, cell }: WidgetProps) {
 
 const bus: Omit<WidgetDef, "type"> = {
   title: "Audio bus",
-  description: "Volume, gain, mute and meter of a bus",
+  description: "Volume, gain, mute and meter of one or more buses",
   icon: SlidersVertical,
   size: [1, 2],
   min: [1, 2],
   render: (p) => <BusWidget {...p} />,
+  settings: (p) => <BusSettings {...p} />,
 };
 
 export const WIDGETS: WidgetDef[] = [

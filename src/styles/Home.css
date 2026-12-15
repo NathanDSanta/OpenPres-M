@@ -348,6 +348,17 @@
   gap: 6px;
 }
 
+.wg-buses {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-height: 0;
+}
+
+.wg-buses > .wg-column {
+  min-width: 0;
+}
+
 .wg-select {
   min-height: 28px;
   padding: 3px 8px;
