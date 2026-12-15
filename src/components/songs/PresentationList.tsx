@@ -45,7 +45,7 @@ const OVERSCAN = 12;
  * of 10,000 songs drawn whole is 80,000 page elements; typing a letter in the search then
  * took most of a second on a desktop and several on a tablet.
  */
-function useWindow(count: number) {
+export function useWindow(count: number) {
   const scroller = useRef<HTMLDivElement | null>(null);
   const firstRow = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState({ top: 0, height: 900 });
