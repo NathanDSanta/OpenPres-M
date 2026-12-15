@@ -37,11 +37,13 @@ import { clearLayerLabel } from "@/lib/clearLayers";
 import type {
   AudioView,
   ClearGroup,
+  Library,
   Macro,
   MacroStep,
   MacroStepType,
   MacroTrigger,
   MediaPlaylist,
+  PresentationEvent,
   PresentationSummary,
   ScreenPreset,
   ScreenView,
@@ -96,6 +98,7 @@ export const MACRO_COLORS = ["#B49AFF", "#5B8DEF", "#3DD68C", "#F5A524", "#E5484
 
 /** Everything the step and trigger pickers list, and the descriptions name. */
 export interface MacroData {
+  libraries: Library[];
   presentations: PresentationSummary[];
   clearGroups: ClearGroup[];
   props: ThemeSummary[];
@@ -219,8 +222,17 @@ export function describeTrigger(t: MacroTrigger, data: MacroData): string {
     const service = serviceName(data, t.service_id);
     return t.minutes_before ? `${leadTime(t.minutes_before)} before ${service}` : `When ${service} starts`;
   }
-  return `When ${presentationTitle(data, t.presentation_id)} ${t.when === "begins" ? "goes live" : "comes off"}`;
+  const what = !t.presentation_id && t.library_id ? `any of ${data.libraries.find((l) => l.id === t.library_id)?.name ?? "a deleted library"}` : presentationTitle(data, t.presentation_id);
+  return `When ${what} ${PRESENTATION_EVENTS[t.when]}`;
 }
+
+/** What happens to a presentation, after its name. */
+export const PRESENTATION_EVENTS: Record<PresentationEvent, string> = {
+  begins: "goes live",
+  ends: "comes off",
+  first_slide: "shows its first slide",
+  last_slide: "shows its last slide",
+};
 
 /** A step in a few words ("Present Amazing Grace", "Wait 5 s"). */
 export function describeStep(step: MacroStep, data: MacroData): string {
