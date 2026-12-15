@@ -37,6 +37,8 @@ function GeneralTab() {
   const [port, setPort] = useState("");
   const [ffmpeg, setFfmpeg] = useState("");
   const [speechKey, setSpeechKey] = useState("");
+  const { data: server, reload: reloadServer } = useLive(() => serverApi.info(), [], ["server"]);
+  const [arrangement, setArrangement] = useState<string | null>(null);
   useEffect(() => {
     if (config) {
       setPort(String(config.api_port));
@@ -77,6 +79,19 @@ function GeneralTab() {
       .catch(notifyError);
   };
 
+  const saveArrangement = () => {
+    if (arrangement === null || arrangement.trim() === server?.default_arrangement) return;
+    void serverApi
+      .update({ default_arrangement: arrangement.trim() })
+      .then(() => {
+        setArrangement(null);
+        reloadServer();
+        markChanged();
+        notify("Default arrangement saved.", "ok");
+      })
+      .catch(notifyError);
+  };
+
   const saveSpeechKey = (key: string) => {
     void systemApi
       .updateConfig({ speech_key: key })
@@ -109,6 +124,16 @@ function GeneralTab() {
           <span className="muted small">Used to stream, record and play some audio formats. Saved when you leave the field.</span>
         </div>
       </section>
+      {server?.default_arrangement !== undefined && (
+        <section className="card">
+          <h2 className="card-title">Songs</h2>
+          <div className="field">
+            <label>Default arrangement</label>
+            <input className="input" value={arrangement ?? server.default_arrangement} onChange={(e) => setArrangement(e.target.value)} onBlur={saveArrangement} placeholder="Empty: as written" style={{ maxWidth: 320 }} />
+            <span className="muted small">Songs that have it start with it, unless they have a default of their own (★ in the arrangements).</span>
+          </div>
+        </section>
+      )}
       {config.speech_key_set !== undefined && (
         <section className="card">
           <h2 className="card-title">Speech recognition</h2>

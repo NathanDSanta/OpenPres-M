@@ -1,4 +1,4 @@
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { Copy, Plus, Star, Trash2 } from "lucide-react";
 import Select from "@/components/ui/Select";
 import type { Arrangement } from "@/types";
 
@@ -10,6 +10,9 @@ interface ArrangementToolbarProps {
   onCreate: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** The arrangement songs start with when none is chosen (unset: the server can't say). */
+  presenting?: string;
+  onMakeDefault?: () => void;
 }
 
 export function ArrangementToolbar({
@@ -20,6 +23,8 @@ export function ArrangementToolbar({
   onCreate,
   onDuplicate,
   onDelete,
+  presenting,
+  onMakeDefault,
 }: ArrangementToolbarProps) {
   return (
     <div className="arrangement-toolbar">
@@ -28,10 +33,24 @@ export function ArrangementToolbar({
           small
           value={selectedArrangement}
           disabled={saving || arrangements.length === 0}
-          options={arrangements.map((a) => ({ value: a.name, label: a.name === "default" ? "Default (as written)" : a.name }))}
+          options={arrangements.map((a) => ({ value: a.name, label: `${a.name === "default" ? "Default (as written)" : a.name}${a.name === presenting ? " ★" : ""}` }))}
           onChange={onSelect}
         />
       </div>
+
+      {presenting !== undefined && (
+        <button
+          type="button"
+          className={`arrangement-icon-button${selectedArrangement === presenting ? " active" : ""}`}
+          onClick={onMakeDefault}
+          disabled={saving || !selectedArrangement}
+          title={selectedArrangement === presenting ? "Presented by default" : "Present this one by default"}
+          aria-label="Present this arrangement by default"
+          aria-pressed={selectedArrangement === presenting}
+        >
+          <Star size={15} fill={selectedArrangement === presenting ? "currentColor" : "none"} />
+        </button>
+      )}
 
       <button
         type="button"

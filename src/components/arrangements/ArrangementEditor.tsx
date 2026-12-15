@@ -1,5 +1,7 @@
 import type { Presentation, Theme } from "@/types";
 import { presenterApi, useLive } from "@/api";
+import { serverApi } from "@/api/serverApi";
+import { presentingArrangement } from "@/lib/arrangements";
 import { useArrangementEditor } from "@/hooks/useArrangementEditor";
 import { useDialogs } from "@/state/Dialogs";
 import { ArrangementToolbar } from "./ArrangementToolbar";
@@ -18,6 +20,9 @@ export function ArrangementEditor({ presentation, theme, liveOnDoubleClick = fal
   const editor = useArrangementEditor(presentation);
   const { prompt } = useDialogs();
   const { data: live } = useLive(() => presenterApi.getState());
+  const { data: server } = useLive(() => serverApi.info(), [], ["server"]);
+  const general = server?.default_arrangement;
+  const presenting = general === undefined ? undefined : presentingArrangement(editor.presentation, editor.arrangements, general);
 
   const liveState = [live?.slides, live?.announcements].find((s) => s?.presentation_id === presentation.id);
   const sameArrangement =
@@ -44,6 +49,8 @@ export function ArrangementEditor({ presentation, theme, liveOnDoubleClick = fal
           onCreate={() => void editor.createArrangement(() => prompt({ title: "New arrangement", label: "Name", placeholder: "e.g. Short, Extended", confirmLabel: "Create" }))}
           onDuplicate={() => void editor.duplicateArrangement()}
           onDelete={editor.deleteArrangement}
+          presenting={presenting}
+          onMakeDefault={() => void editor.toggleDefault()}
         />
       </div>
 
@@ -68,7 +75,7 @@ export function ArrangementEditor({ presentation, theme, liveOnDoubleClick = fal
               ? (index) =>
                   void presenterApi.load({
                     presentation_id: presentation.id,
-                    arrangement: editor.selectedArrangement === "default" ? undefined : editor.selectedArrangement,
+                    arrangement: editor.selectedArrangement,
                     index,
                   })
               : undefined
