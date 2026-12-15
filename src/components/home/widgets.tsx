@@ -69,6 +69,7 @@ import Select from "@/components/ui/Select";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { contextEntries } from "@/components/global/ContextMenu";
 import { addToPlaylist } from "@/lib/presentations";
+import { PRESENTATION_DRAG } from "@/components/songs/SourceSelector";
 import { useApp } from "@/state/AppContext";
 import { useScene, useNow } from "@/hooks/useScene";
 import { formatClock, formatDuration, timerValue } from "@/lib/format";
@@ -260,6 +261,11 @@ function SongRows({ items, liveIds }: { items: { id: string; title: string; hint
           key={p.id}
           ref={(el) => contextEntries(el, () => (setSelected(p.id), menuFor(p)))}
           className={`list-row${p.id === selected ? " active" : ""}${liveIds.includes(p.id) ? " live" : ""}`}
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData(PRESENTATION_DRAG, p.id);
+            e.dataTransfer.effectAllowed = "copyMove";
+          }}
           onClick={() => setSelected(p.id)}
           onDoubleClick={() => present(p.id)}
           onKeyDown={(e) => {
@@ -283,8 +289,26 @@ function PlaylistWidget({ config, setConfig }: WidgetProps) {
   const { data } = useLive(() => (id ? playlistApi.resolve(id) : Promise.resolve(null)), [id], LIBRARY_TOPICS, { minGapMs: LIST_GAP_MS });
   const { data: live } = useLive(() => presenterApi.getState(), [], SHOW_TOPICS);
   const liveIds = [live?.slides?.presentation_id, live?.announcements?.presentation_id].filter(Boolean) as string[];
+  const [dropping, setDropping] = useState(false);
+  // A song dragged here (from a library widget or the Songs page) is added at the end.
   return (
-    <div className="wg-column">
+    <div
+      className={`wg-column${dropping ? " drop-target" : ""}`}
+      onDragOver={(e) => {
+        if (!id || !e.dataTransfer.types.includes(PRESENTATION_DRAG)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        setDropping(true);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDropping(false)}
+      onDrop={(e) => {
+        setDropping(false);
+        const presentation = e.dataTransfer.getData(PRESENTATION_DRAG);
+        if (!id || !presentation) return;
+        e.preventDefault();
+        void addToPlaylist(id, presentation).then(markChanged).catch(notifyError);
+      }}
+    >
       <Select small value={id} placeholder="No playlists" options={(playlists ?? []).map((p) => ({ value: p.id, label: p.name }))} onChange={(playlistId) => setConfig({ playlistId })} />
       <SongRows liveIds={liveIds} items={(data?.items ?? []).flatMap((i) => (i.missing ? [] : [{ id: i.summary.id, title: i.summary.title }]))} />
     </div>
@@ -594,7 +618,7 @@ const bus: Omit<WidgetDef, "type"> = {
 export const WIDGETS: WidgetDef[] = [
   { type: "presenter", title: "Presentation control", description: "Previous / next / clear (also the arrow keys)", icon: Presentation, size: [2, 2], render: (p) => <PresenterWidget {...p} />, settings: (p) => <PresenterSettings {...p} /> },
   { type: "clear", title: "Clear", description: "Clear groups, and every layer in the order they stack", icon: Eraser, size: [1, 3], min: [1, 2], max: [1, 8], render: (p) => <ClearWidget {...p} /> },
-  { type: "playlist", title: "Playlist songs", description: "Double-click a song of a playlist to present it", icon: ListMusic, size: [2, 2], render: (p) => <PlaylistWidget {...p} /> },
+  { type: "playlist", title: "Playlist songs", description: "Double-click a song of a playlist to present it; drop songs here to add them", icon: ListMusic, size: [2, 2], render: (p) => <PlaylistWidget {...p} /> },
   { type: "library", title: "Library songs", description: "Search libraries; double-click to present", icon: Music2, size: [2, 2], render: (p) => <LibraryWidget {...p} /> },
   { type: "slides", title: "Live slides", description: "The live presentation's slides as they look; switch its arrangement", icon: Layers, size: [3, 3], min: [1, 2], render: (p) => <LiveSlidesWidget {...p} /> },
   { type: "bible", title: "Bible", description: "Type a reference, pick verses from the chapter, step through them", icon: BookOpen, size: [2, 3], render: (p) => <BibleWidget {...p} /> },
