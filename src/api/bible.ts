@@ -1,3 +1,4 @@
+import type { BibleOrder } from "@/lib/bibleOrder";
 import { apiDelete, apiGet, apiPost, apiPut } from "./client";
 import { uploadRaw } from "./server";
 import type {
@@ -42,8 +43,9 @@ export const bibleApi = {
     apiGet<{ book: string; name: string; chapter: number; verses: string[] }>(`/bibles/${id}/${book}/${chapter}`),
   parse: (q: string, bible?: string) =>
     apiGet<{ reference: BibleReference | null; label?: string; passages?: Passage[] }>(`/bibles/parse?${qs({ q, bible })}`),
-  search: (q: string, opts: { bible?: string; book?: string; limit?: number } = {}) =>
-    apiGet<{ hits: SearchHit[]; total: number }>(`/bibles/search?${qs({ q, ...opts })}`),
+  /** `order` comes back only from servers that can order by relevance. */
+  search: (q: string, opts: { bible?: string; book?: string; limit?: number; order?: BibleOrder } = {}) =>
+    apiGet<{ hits: SearchHit[]; total: number; order?: BibleOrder }>(`/bibles/search?${qs({ q, ...opts })}`),
 
   live: () => apiGet<LiveBible | null>("/bible/live"),
   show: (body: { reference?: BibleReference; query?: string }) => apiPost<LiveBible>("/bible/show", body),
