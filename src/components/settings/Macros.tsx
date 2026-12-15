@@ -42,6 +42,7 @@ import {
   macroSummary,
   MOVE_LAYERS,
   newStep,
+  PRESENTATION_EVENTS,
   stepComplete,
   STEP_TYPES,
   type MacroData,
@@ -49,7 +50,7 @@ import {
 import { newId } from "@/lib/scene/defaults";
 import { useApp } from "@/state/AppContext";
 import { notifyError, useDialogs } from "@/state/Dialogs";
-import type { Macro, MacroRun, MacroStep, MacroStepType, MacroTrigger, MacrosStatus, Service } from "@/types";
+import type { Macro, MacroRun, MacroStep, MacroStepType, MacroTrigger, MacrosStatus, PresentationEvent, Service } from "@/types";
 import "@/styles/Macros.css";
 
 const BUSES = 16;
@@ -66,7 +67,8 @@ function useMacroData(): MacroData {
           return fallback;
         }
       };
-      const [presentations, clearGroups, props, cameras, folders, audio, timers, screens, presets, services] = await Promise.all([
+      const [libraries, presentations, clearGroups, props, cameras, folders, audio, timers, screens, presets, services] = await Promise.all([
+        safe(libraryApi.listLibraries(), []),
         safe(libraryApi.listAllPresentations(), []),
         safe(liveApi.clearGroups().then((f) => f.groups), []),
         safe(themesApi.list("props"), []),
@@ -78,12 +80,12 @@ function useMacroData(): MacroData {
         safe(screensApi.presets().then((f) => f.presets), []),
         safe(timersApi.services(), []),
       ]);
-      return { presentations, clearGroups, props, cameras, folders, audio, timers, screens, presets, services };
+      return { libraries, presentations, clearGroups, props, cameras, folders, audio, timers, screens, presets, services };
     },
     [],
     ["libraries", "presentations", "clear-groups", "themes", "devices", "media", "audio", "timers", "services", "screens", "screen-presets"],
   );
-  return data ?? { presentations: [], clearGroups: [], props: [], cameras: [], folders: [], audio: null, timers: [], screens: [], presets: [], services: [] };
+  return data ?? { libraries: [], presentations: [], clearGroups: [], props: [], cameras: [], folders: [], audio: null, timers: [], screens: [], presets: [], services: [] };
 }
 
 const runLabel = (run: MacroRun) => {
@@ -250,7 +252,8 @@ const STEP_OPTIONS: SelectOption<MacroStepType>[] = STEP_TYPES.map((t) => ({ val
 
 // ---------- one trigger ----------
 
-function TriggerFields({ trigger, data, onChange }: { trigger: MacroTrigger; data: MacroData; onChange: (t: MacroTrigger) => void }) {
+/** `slides`: the server can wait for a library or the first or last slide. */
+function TriggerFields({ trigger, data, slides, onChange }: { trigger: MacroTrigger; data: MacroData; slides: boolean; onChange: (t: MacroTrigger) => void }) {
   if (trigger.type === "service") {
     return (
       <>
@@ -272,24 +275,25 @@ function TriggerFields({ trigger, data, onChange }: { trigger: MacroTrigger; dat
       </>
     );
   }
+  // "lib:<id>": any presentation of that library.
   const options: SelectOption[] = [
     { value: "", label: "Any song or presentation" },
+    ...(slides ? data.libraries.map((l) => ({ value: `lib:${l.id}`, label: `Any of ${l.name}`, group: "Libraries" })) : []),
     ...[...data.presentations].sort((a, b) => a.title.localeCompare(b.title)).map((p) => ({ value: p.id, label: p.title, group: p.library_name })),
   ];
+  const value = trigger.presentation_id ?? (trigger.library_id ? `lib:${trigger.library_id}` : "");
+  const events = (Object.keys(PRESENTATION_EVENTS) as PresentationEvent[]).filter((e) => slides || e === "begins" || e === "ends" || e === trigger.when);
   return (
     <>
       <Presentation size={14} className="macro-trigger-icon" />
       <span className="muted small">When</span>
-      <Select value={trigger.presentation_id ?? ""} options={options} searchable onChange={(v) => onChange({ ...trigger, presentation_id: v || null })} />
       <Select
-        value={trigger.when}
-        className="macro-verb"
-        options={[
-          { value: "begins", label: "goes live" },
-          { value: "ends", label: "comes off" },
-        ]}
-        onChange={(when) => onChange({ ...trigger, when })}
+        value={value}
+        options={options}
+        searchable
+        onChange={(v) => onChange({ ...trigger, presentation_id: v && !v.startsWith("lib:") ? v : null, library_id: v.startsWith("lib:") ? v.slice(4) : null })}
       />
+      <Select value={trigger.when} className={`macro-verb${slides ? " wide" : ""}`} options={events.map((e) => ({ value: e, label: PRESENTATION_EVENTS[e] }))} onChange={(when) => onChange({ ...trigger, when })} />
     </>
   );
 }
@@ -455,7 +459,7 @@ function MacroEditor({
         <h3 className="macro-section">Starts by itself</h3>
         {macro.triggers.map((t, i) => (
           <div key={i} className="macro-trigger">
-            <TriggerFields trigger={t} data={data} onChange={(next) => setTriggers(macro.triggers.map((x, j) => (j === i ? next : x)))} />
+            <TriggerFields trigger={t} data={data} slides={!!status?.slide_triggers} onChange={(next) => setTriggers(macro.triggers.map((x, j) => (j === i ? next : x)))} />
             {!readOnly && (
               <button className="icon-btn" onClick={() => setTriggers(macro.triggers.filter((_, j) => j !== i))} title="Remove">
                 <Trash2 size={13} />
@@ -469,7 +473,7 @@ function MacroEditor({
               <CalendarClock size={13} /> Before a service
             </button>
             <button className="btn btn-small" disabled={macro.triggers.length >= 8} onClick={() => setTriggers([...macro.triggers, { type: "presentation", presentation_id: null, when: "begins" }])}>
-              <Presentation size={13} /> When a presentation goes live or comes off
+              <Presentation size={13} /> {status?.slide_triggers ? "On a presentation" : "When a presentation goes live or comes off"}
             </button>
           </div>
         )}
