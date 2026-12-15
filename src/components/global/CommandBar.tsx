@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useBibleOrder } from "@/lib/bibleOrder";
+import BibleOrderToggle from "@/components/bible/BibleOrderToggle";
 import { useNavigate } from "react-router-dom";
 import { BookOpen, ChevronRight, Command as CommandIcon, CornerDownLeft, Megaphone, Presentation, Search } from "lucide-react";
 import { bibleApi, libraryApi, markChanged, presenterApi } from "@/api";
@@ -32,7 +34,8 @@ export default function CommandBar() {
   const [data, setData] = useState<Data | null>(null);
   const [selected, setSelected] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [bible, setBible] = useState<{ q: string; exact: { label: string; passages: Passage[]; reference: BibleReference } | null; hits: SearchHit[] } | null>(null);
+  const [bible, setBible] = useState<{ q: string; exact: { label: string; passages: Passage[]; reference: BibleReference } | null; hits: SearchHit[]; ordered?: boolean } | null>(null);
+  const [order, toggleOrder] = useBibleOrder();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -72,17 +75,17 @@ export default function CommandBar() {
     const t = window.setTimeout(() => {
       void Promise.all([
         bibleApi.parse(q).catch(() => ({ reference: null })),
-        q.length >= 3 ? bibleApi.search(q, { limit: 40 }).catch(() => ({ hits: [], total: 0 })) : Promise.resolve({ hits: [], total: 0 }),
+        q.length >= 3 ? bibleApi.search(q, { limit: 40, order }).catch(() => ({ hits: [], total: 0, order: undefined })) : Promise.resolve({ hits: [], total: 0, order: undefined }),
       ]).then(([parsed, found]) => {
         const exact =
           parsed.reference && "passages" in parsed && parsed.passages
             ? { label: parsed.label ?? "", passages: parsed.passages, reference: parsed.reference }
             : null;
-        setBible({ q, exact, hits: found.hits });
+        setBible({ q, exact, hits: found.hits, ordered: !!found.order });
       });
     }, 140);
     return () => window.clearTimeout(t);
-  }, [mode, text]);
+  }, [mode, text, order]);
 
   const results: Result[] = useMemo(() => {
     if (mode === "bible") {
@@ -187,6 +190,7 @@ export default function CommandBar() {
               }
             }}
           />
+          {mode === "bible" && bible?.ordered && <BibleOrderToggle order={order} onToggle={toggleOrder} />}
           <span className={`cmd-mode ${mode}`}>{mode === "command" ? "Command" : mode === "bible" ? "Bible" : "Present"}</span>
         </div>
         {error && <div className="cmd-error">{error}</div>}

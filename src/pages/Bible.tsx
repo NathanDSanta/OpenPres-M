@@ -6,6 +6,8 @@ import LookCanvas from "@/components/canvas/LookCanvas";
 import Tabs from "@/components/ui/Tabs";
 import { BibleHistoryPanel, BibleListsPanel, useSaveToList } from "@/components/bible/BibleCollections";
 import { itemFor, oneChapter } from "@/lib/bible";
+import { useBibleOrder } from "@/lib/bibleOrder";
+import BibleOrderToggle from "@/components/bible/BibleOrderToggle";
 import { defaultBibleLook } from "@/lib/scene/defaults";
 import { bibleAsSlide } from "@/lib/scene/draw";
 import { notifyError } from "@/state/Dialogs";
@@ -35,7 +37,8 @@ export default function Bible() {
   const [query, setQuery] = useState("");
   const [parsed, setParsed] = useState<{ reference: BibleReference; label: string } | null>(null);
   const [searchText, setSearchText] = useState("");
-  const [results, setResults] = useState<{ hits: SearchHit[]; total: number } | null>(null);
+  const [results, setResults] = useState<{ hits: SearchHit[]; total: number; order?: string } | null>(null);
+  const [order, toggleOrder] = useBibleOrder();
   const [searching, setSearching] = useState(false);
   const verseList = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<"search" | "history" | "lists">("history");
@@ -101,12 +104,12 @@ export default function Bible() {
     if (present) show(reference);
   };
 
-  const runSearch = async (words = searchText) => {
+  const runSearch = async (words = searchText, by = order) => {
     if (!words.trim()) return;
     setTab("search");
     setSearching(true);
     try {
-      setResults(await bibleApi.search(words, { limit: 300 }));
+      setResults(await bibleApi.search(words, { limit: 300, order: by }));
     } catch (e) {
       notifyError(e);
     } finally {
@@ -276,6 +279,15 @@ export default function Bible() {
                     <Search size={14} />
                     <input autoFocus value={searchText} placeholder="Find words (any order)" onChange={(e) => setSearchText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void runSearch()} />
                   </label>
+                  {results?.order && (
+                    <BibleOrderToggle
+                      order={order}
+                      onToggle={() => {
+                        toggleOrder();
+                        void runSearch(searchText, order === "relevance" ? "bible" : "relevance");
+                      }}
+                    />
+                  )}
                 </div>
                 <div className="bible-results">
                   {searching && <div className="empty">Searching…</div>}
