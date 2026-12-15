@@ -56,7 +56,7 @@ export async function setScreenBackground(screen: ScreenView, background: Screen
  * A picture's or video's thumbnail (a few kilobytes instead of a 3 MB photo or a video
  * starting to load); the file itself with a server that makes no thumbnails.
  */
-function Thumb({ item }: { item: MediaItem }) {
+export function Thumb({ item }: { item: MediaItem }) {
   const Icon = KIND_ICON[item.kind];
   const [noThumb, setNoThumb] = useState(false);
   if (item.kind !== "audio" && !noThumb) {
