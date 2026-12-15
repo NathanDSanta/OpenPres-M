@@ -49,6 +49,7 @@ const PAGE_AREAS: Record<string, Area[]> = {
   "/themes": ["stage"],
   "/services": ["stage"],
   "/live": ["stream"],
+  "/macros": [],
   "/settings": [],
 };
 

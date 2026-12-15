@@ -24,10 +24,16 @@ export type MacroStep =
 
 export type MacroStepType = MacroStep["type"];
 
-/** When a macro starts by itself. No service / presentation: any of them. */
+/**
+ * When a macro starts by itself. No service / presentation: any of them (a presentation
+ * trigger can name a library instead: any of that library).
+ */
 export type MacroTrigger =
   | { type: "service"; service_id: UUID | null; minutes_before: number }
-  | { type: "presentation"; presentation_id: UUID | null; when: "begins" | "ends" };
+  | { type: "presentation"; presentation_id: UUID | null; library_id?: UUID | null; when: PresentationEvent };
+
+/** `first_slide` and `last_slide`: servers that say `slide_triggers`. */
+export type PresentationEvent = "begins" | "ends" | "first_slide" | "last_slide";
 
 export interface Macro {
   id: UUID;
@@ -58,4 +64,6 @@ export interface MacroRun {
 export interface MacrosStatus {
   running: UUID[];
   recent: MacroRun[];
+  /** Presentation triggers can name a library and the first or last slide (older servers: absent). */
+  slide_triggers?: boolean;
 }

@@ -222,6 +222,10 @@
   border-color: #51485f;
 }
 
+.arrangement-icon-button.active {
+  color: var(--accent);
+}
+
 .arrangement-icon-button:disabled {
   opacity: 0.35;
   cursor: not-allowed;

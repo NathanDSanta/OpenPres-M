@@ -21,6 +21,8 @@ interface PromptOptions {
   value?: string;
   placeholder?: string;
   confirmLabel?: string;
+  /** Hides what is typed (kept as typed, not trimmed). */
+  password?: boolean;
   /** Returns an error message for invalid input. */
   validate?: (value: string) => string | null;
 }
@@ -62,7 +64,7 @@ function PromptBody({ options, onDone }: { options: PromptOptions; onDone: (v: s
     input.current?.select();
   }, []);
   const submit = () => {
-    const v = value.trim();
+    const v = options.password ? value : value.trim();
     const problem = options.validate?.(v) ?? (v ? null : "Enter a value.");
     if (problem) {
       setError(problem);
@@ -90,6 +92,7 @@ function PromptBody({ options, onDone }: { options: PromptOptions; onDone: (v: s
         <input
           ref={input}
           className="input"
+          type={options.password ? "password" : "text"}
           value={value}
           placeholder={options.placeholder}
           onChange={(e) => {

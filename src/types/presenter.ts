@@ -38,6 +38,8 @@ export interface LoadPresentationRequest {
   presentation_id: UUID;
   arrangement?: string;
   index?: number;
+  /** Shown from this playlist: marks the song as sung there. */
+  playlist_id?: UUID;
 }
 
 /** A design together with the size of the theme it belongs to. */

@@ -54,6 +54,15 @@
   background: #c7b3ff;
 }
 
+/* Admin: which dashboard is being edited (this machine's or a mode's default). */
+.home-toolbar .home-design-select {
+  flex: 0 0 auto;
+  width: 210px;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 8px;
+}
+
 .home-stepper {
   display: inline-flex;
   align-items: center;
@@ -339,6 +348,17 @@
   gap: 6px;
 }
 
+.wg-buses {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-height: 0;
+}
+
+.wg-buses > .wg-column {
+  min-width: 0;
+}
+
 .wg-select {
   min-height: 28px;
   padding: 3px 8px;
@@ -358,6 +378,42 @@
   min-height: 30px;
   padding: 3px 8px;
   font-size: 12px;
+}
+
+.wg-playlist-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Songs already sung in the service: ticked and dimmed. */
+.wg-list .list-row.sung > .grow {
+  color: var(--text-muted);
+}
+
+.wg-sung {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  color: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.list-row.sung .wg-sung {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Dragging a song into or along a playlist: a line where it will land. */
+.list-row.drop-before {
+  box-shadow: inset 0 2px 0 0 var(--accent);
+}
+
+.list-row.drop-after {
+  box-shadow: inset 0 -2px 0 0 var(--accent);
 }
 
 .wg-empty {
@@ -986,6 +1042,94 @@
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+/* ---- backgrounds widget ---- */
+.wg-bg-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wg-bg-bar > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.wg-bg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  align-content: start;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.wg-bg-tile {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-main);
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.wg-bg-tile:hover {
+  border-color: var(--border-strong);
+}
+
+.wg-bg-tile.on {
+  border-color: var(--accent);
+}
+
+.wg-bg-bar .wg-bg-tile {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+}
+
+.wg-bg-swatch {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.wg-bg-color {
+  display: grid;
+  place-items: center;
+}
+
+.wg-bg-color input {
+  opacity: 0;
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.wg-bg-folder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  aspect-ratio: 16 / 9;
+  padding: 4px;
+  font-size: 11px;
+}
+
+.wg-bg-folder span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---- dashboard presets ---- */

@@ -101,6 +101,39 @@
   border-color: #423655;
 }
 
+/* A playlist's songs already sung: ticked, and the title dimmed. */
+.presentation-sung {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  color: #fff;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.presentation-row.sung .presentation-sung {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.presentation-row.sung .presentation-title {
+  opacity: 0.55;
+}
+
+/* Dragging along a playlist: a line where the song will land. */
+.presentation-row.drop-before {
+  box-shadow: inset 0 2px 0 0 var(--accent);
+}
+
+.presentation-row.drop-after {
+  box-shadow: inset 0 -2px 0 0 var(--accent);
+}
+
 .presentation-row-leading {
   flex-shrink: 0;
   color: var(--text-muted);

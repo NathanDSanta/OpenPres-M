@@ -13,6 +13,20 @@ export type Source = { type: "all" } | { type: "library"; id: string } | { type:
 
 /** Dragged presentation rows carry their id with this type. */
 export const PRESENTATION_DRAG = "application/x-openpres-presentation";
+/** A playlist's row dragged to another place carries "<playlist id>:<position>" with this type. */
+export const PLAYLIST_ROW_DRAG = "application/x-openpres-playlist-row";
+
+/** The position of a row dragged from this same playlist (null: a song added from elsewhere). */
+export function draggedRow(e: React.DragEvent, playlistId: string): number | null {
+  const [from, at] = e.dataTransfer.getData(PLAYLIST_ROW_DRAG).split(":");
+  return from === playlistId && at ? Number(at) : null;
+}
+
+/** Where a row dragged over this one lands: before it or, on its lower half, after it. */
+export function dropAt(e: React.DragEvent, index: number) {
+  const box = e.currentTarget.getBoundingClientRect();
+  return e.clientY > box.top + box.height / 2 ? index + 1 : index;
+}
 
 interface SourceSelectorProps {
   libraries: Library[];

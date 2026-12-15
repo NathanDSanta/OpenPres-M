@@ -43,7 +43,7 @@ export default function LiveSlidesWidget({ w, cell }: WidgetProps) {
       const next = await libraryApi.getSlides(id, arrangement === "default" ? undefined : arrangement);
       const current = list[state.slide_index];
       const same = current ? next.slides.findIndex((s) => s.group === current.group && s.index === current.index) : -1;
-      await presenterApi.load({ presentation_id: id, arrangement: arrangement === "default" ? undefined : arrangement, index: Math.max(0, same) });
+      await presenterApi.load({ presentation_id: id, arrangement, index: Math.max(0, same) });
       markChanged();
     } catch (err) {
       notifyError(err);

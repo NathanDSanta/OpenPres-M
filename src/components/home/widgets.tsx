@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useBuses } from "@/hooks/useBuses";
 import {
   BookOpen,
+  Check,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
@@ -22,6 +23,7 @@ import {
   MonitorPlay,
   Music2,
   Pause,
+  Pencil,
   Play,
   Presentation,
   Radio,
@@ -33,6 +35,7 @@ import {
   Timer,
   Video,
   VideoOff,
+  Wallpaper,
   Zap,
 } from "lucide-react";
 import {
@@ -62,18 +65,20 @@ import { can } from "@/lib/manager";
 import ClearWidget from "./ClearWidget";
 import LiveSlidesWidget from "./LiveSlidesWidget";
 import ScreenPresetsWidget from "./ScreenPresetsWidget";
+import BackgroundsWidget from "./BackgroundsWidget";
 import DashboardsWidget from "./DashboardsWidget";
 import Transport from "@/components/media/Transport";
 import { BusStrip } from "@/components/audio/BusStrip";
 import Select from "@/components/ui/Select";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { contextEntries } from "@/components/global/ContextMenu";
-import { addToPlaylist } from "@/lib/presentations";
+import { addToPlaylist, moveInPlaylist, renamePresentation, setSung } from "@/lib/presentations";
+import { PLAYLIST_ROW_DRAG, PRESENTATION_DRAG, draggedRow, dropAt } from "@/components/songs/SourceSelector";
 import { useApp } from "@/state/AppContext";
 import { useScene, useNow } from "@/hooks/useScene";
 import { formatClock, formatDuration, timerValue } from "@/lib/format";
 import { search } from "@/lib/search";
-import { notifyError } from "@/state/Dialogs";
+import { notifyError, useDialogs } from "@/state/Dialogs";
 import type { PlayerSlot, PresenterTarget } from "@/types";
 
 export interface WidgetProps {
@@ -217,13 +222,26 @@ function PresenterSettings({ config, setConfig }: WidgetProps) {
 
 // ---------------- songs ----------------
 
+type SongItem = { id: string; title: string; hint?: string; /** Position in the playlist. */ at?: number };
+
+/** What a playlist's rows add: sung marks and dragging to reorder. */
+interface PlaylistRows {
+  id: string;
+  /** Absent with a server without marks. */
+  sung?: string[];
+  /** A song or a row dropped to stand before position `to`. */
+  onDrop: (e: React.DragEvent, to: number) => void;
+}
+
 /** Click selects, double-click presents (from the first slide); right-click for more. */
-function SongRows({ items, liveIds }: { items: { id: string; title: string; hint?: string }[]; liveIds: string[] }) {
+function SongRows({ items, liveIds, playlist }: { items: SongItem[]; liveIds: string[]; playlist?: PlaylistRows }) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [over, setOver] = useState<number | null>(null);
   const { data: playlists } = useLive(() => playlistApi.list(), [], ["playlists"]);
   const { setSongsSelection, setReflowSelection } = useApp();
+  const { prompt } = useDialogs();
   const navigate = useNavigate();
-  const present = (id: string) => run(presenterApi.load({ presentation_id: id, index: 0 }));
+  const present = (id: string) => run(presenterApi.load({ presentation_id: id, index: 0, playlist_id: playlist?.id }));
   const menuFor = (p: { id: string; title: string }): MenuEntry[] => [
     { key: "present", label: "Present", icon: <Play size={13} />, hint: "double-click", onSelect: () => present(p.id) },
     {
@@ -252,14 +270,45 @@ function SongRows({ items, liveIds }: { items: { id: string; title: string; hint
         navigate("/reflow");
       },
     },
+    {
+      key: "rename",
+      label: "Rename",
+      icon: <Pencil size={13} />,
+      onSelect: () =>
+        void prompt({ title: "Rename", value: p.title, confirmLabel: "Rename" }).then((title) => {
+          if (title?.trim() && title.trim() !== p.title) void renamePresentation(p.id, title).catch(notifyError);
+        }),
+    },
   ];
   return (
-    <div className="wg-list">
-      {items.map((p) => (
+    <div className="wg-list" onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}>
+      {items.map((p, i) => {
+        const sung = playlist?.sung?.includes(p.id);
+        const at = p.at ?? i;
+        return (
         <button
-          key={p.id}
+          key={p.at ?? p.id}
           ref={(el) => contextEntries(el, () => (setSelected(p.id), menuFor(p)))}
-          className={`list-row${p.id === selected ? " active" : ""}${liveIds.includes(p.id) ? " live" : ""}`}
+          className={`list-row${p.id === selected ? " active" : ""}${liveIds.includes(p.id) ? " live" : ""}${sung ? " sung" : ""}${over === at ? " drop-before" : over === at + 1 && i === items.length - 1 ? " drop-after" : ""}`}
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData(PRESENTATION_DRAG, p.id);
+            if (playlist) e.dataTransfer.setData(PLAYLIST_ROW_DRAG, `${playlist.id}:${at}`);
+            e.dataTransfer.effectAllowed = "copyMove";
+          }}
+          onDragOver={(e) => {
+            if (!playlist || !e.dataTransfer.types.includes(PRESENTATION_DRAG)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = e.dataTransfer.types.includes(PLAYLIST_ROW_DRAG) ? "move" : "copy";
+            setOver(dropAt(e, at));
+          }}
+          onDrop={(e) => {
+            if (!playlist) return;
+            e.stopPropagation();
+            setOver(null);
+            playlist.onDrop(e, dropAt(e, at));
+          }}
           onClick={() => setSelected(p.id)}
           onDoubleClick={() => present(p.id)}
           onKeyDown={(e) => {
@@ -267,11 +316,27 @@ function SongRows({ items, liveIds }: { items: { id: string; title: string; hint
           }}
           title="Double-click to present"
         >
+          {playlist?.sung && (
+            <span
+              className="wg-sung"
+              role="checkbox"
+              aria-checked={sung}
+              title={sung ? "Sung" : "Mark as sung"}
+              onClick={(e) => {
+                e.stopPropagation();
+                void setSung(playlist.id, p.id, !sung).catch(notifyError);
+              }}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              {sung && <Check size={11} strokeWidth={3} />}
+            </span>
+          )}
           {liveIds.includes(p.id) && <span className="wg-live-dot" />}
           <span className="grow">{p.title}</span>
           {p.hint && <span className="muted small">{p.hint}</span>}
         </button>
-      ))}
+        );
+      })}
       {items.length === 0 && <div className="muted small wg-empty">Nothing here.</div>}
     </div>
   );
@@ -283,10 +348,46 @@ function PlaylistWidget({ config, setConfig }: WidgetProps) {
   const { data } = useLive(() => (id ? playlistApi.resolve(id) : Promise.resolve(null)), [id], LIBRARY_TOPICS, { minGapMs: LIST_GAP_MS });
   const { data: live } = useLive(() => presenterApi.getState(), [], SHOW_TOPICS);
   const liveIds = [live?.slides?.presentation_id, live?.announcements?.presentation_id].filter(Boolean) as string[];
+  const [dropping, setDropping] = useState(false);
+  const count = data?.playlist.presentation_ids.length ?? 0;
+  // A song dragged here (from a library widget or the Songs page) is added where it's
+  // dropped, at the end below the rows; a row of the list moves there.
+  const drop = (e: React.DragEvent, to: number) => {
+    setDropping(false);
+    const presentation = e.dataTransfer.getData(PRESENTATION_DRAG);
+    if (!id || !presentation) return;
+    e.preventDefault();
+    const row = draggedRow(e, id);
+    void (row !== null ? moveInPlaylist(id, row, to) : addToPlaylist(id, presentation, to)).catch(notifyError);
+  };
+  const sung = data?.playlist.sung;
   return (
-    <div className="wg-column">
-      <Select small value={id} placeholder="No playlists" options={(playlists ?? []).map((p) => ({ value: p.id, label: p.name }))} onChange={(playlistId) => setConfig({ playlistId })} />
-      <SongRows liveIds={liveIds} items={(data?.items ?? []).flatMap((i) => (i.missing ? [] : [{ id: i.summary.id, title: i.summary.title }]))} />
+    <div
+      className={`wg-column${dropping ? " drop-target" : ""}`}
+      onDragOver={(e) => {
+        if (!id || !e.dataTransfer.types.includes(PRESENTATION_DRAG)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        setDropping(true);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDropping(false)}
+      onDrop={(e) => drop(e, count)}
+    >
+      <div className="wg-row wg-playlist-head">
+        <div>
+          <Select small value={id} placeholder="No playlists" options={(playlists ?? []).map((p) => ({ value: p.id, label: p.name }))} onChange={(playlistId) => setConfig({ playlistId })} />
+        </div>
+        {!!sung?.length && (
+          <button className="icon-btn" title="Clear the sung marks" onClick={() => void setSung(id).catch(notifyError)}>
+            <RotateCcw size={13} />
+          </button>
+        )}
+      </div>
+      <SongRows
+        liveIds={liveIds}
+        playlist={id ? { id, sung, onDrop: drop } : undefined}
+        items={(data?.items ?? []).flatMap((i, at) => (i.missing ? [] : [{ id: i.summary.id, title: i.summary.title, at }]))}
+      />
     </div>
   );
 }
@@ -390,20 +491,57 @@ function VideoInputWidget({ h }: WidgetProps) {
 
 // ---------------- audio ----------------
 
+/** The buses a bus widget shows, in order (older widgets only have `bus`). */
+function widgetBuses(config: Record<string, unknown>): number[] {
+  const list = Array.isArray(config.buses) ? config.buses.map((n) => num(n, 1)) : [num(config.bus, 1)];
+  return list.map((n) => Math.min(16, Math.max(1, n)));
+}
+
+/** `bus` stays the first one, so an older manager still shows that. */
+const busesPatch = (buses: number[]) => ({ buses, bus: buses[0] });
+
 function BusWidget({ config, setConfig }: WidgetProps) {
   const { data: view, setData } = useLive(() => audioApi.get(), [], ["audio", "devices"]);
   const buses = useBuses(view);
   if (!view) return null;
-  const number = Math.min(16, Math.max(1, num(config.bus, 1)));
+  const list = widgetBuses(config);
   return (
-    <div className="wg-column">
-      <Select
-        small
-        value={String(number)}
-        options={buses.options(number)}
-        onChange={(v) => setConfig({ bus: Number(v) })}
-      />
-      <BusStrip number={number} view={view} compact onChange={setData} />
+    <div className="wg-buses">
+      {list.map((number, i) => (
+        <div className="wg-column" key={i}>
+          <Select
+            small
+            value={String(number)}
+            options={buses.options(number)}
+            onChange={(v) => setConfig(busesPatch(list.map((n, j) => (j === i ? Number(v) : n))))}
+          />
+          <BusStrip number={number} view={view} compact onChange={setData} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BusSettings({ config, setConfig }: WidgetProps) {
+  const { data: view } = useLive(() => audioApi.get(), [], ["audio", "devices"]);
+  const buses = useBuses(view);
+  const list = widgetBuses(config);
+  // Kept while the settings are open, so a bus that is unticked stays in the list.
+  const [opened] = useState(list);
+  const choices = [...new Set([...buses.shown, ...opened, ...list])].sort((a, b) => a - b);
+  const toggle = (n: number) => {
+    const next = list.includes(n) ? list.filter((x) => x !== n) : [...list, n].sort((a, b) => a - b);
+    if (next.length) setConfig(busesPatch(next));
+  };
+  return (
+    <div className="field">
+      <label>Buses</label>
+      {choices.map((n) => (
+        <label key={n} className="check">
+          <input type="checkbox" checked={list.includes(n)} onChange={() => toggle(n)} />
+          {n}. {view?.config.buses[n - 1]?.name ?? `Bus ${n}`}
+        </label>
+      ))}
     </div>
   );
 }
@@ -584,17 +722,18 @@ function StreamWidget({ w, cell }: WidgetProps) {
 
 const bus: Omit<WidgetDef, "type"> = {
   title: "Audio bus",
-  description: "Volume, gain, mute and meter of a bus",
+  description: "Volume, gain, mute and meter of one or more buses",
   icon: SlidersVertical,
   size: [1, 2],
   min: [1, 2],
   render: (p) => <BusWidget {...p} />,
+  settings: (p) => <BusSettings {...p} />,
 };
 
 export const WIDGETS: WidgetDef[] = [
   { type: "presenter", title: "Presentation control", description: "Previous / next / clear (also the arrow keys)", icon: Presentation, size: [2, 2], render: (p) => <PresenterWidget {...p} />, settings: (p) => <PresenterSettings {...p} /> },
   { type: "clear", title: "Clear", description: "Clear groups, and every layer in the order they stack", icon: Eraser, size: [1, 3], min: [1, 2], max: [1, 8], render: (p) => <ClearWidget {...p} /> },
-  { type: "playlist", title: "Playlist songs", description: "Double-click a song of a playlist to present it", icon: ListMusic, size: [2, 2], render: (p) => <PlaylistWidget {...p} /> },
+  { type: "playlist", title: "Playlist songs", description: "Double-click a song of a playlist to present it; drop songs here to add them", icon: ListMusic, size: [2, 2], render: (p) => <PlaylistWidget {...p} /> },
   { type: "library", title: "Library songs", description: "Search libraries; double-click to present", icon: Music2, size: [2, 2], render: (p) => <LibraryWidget {...p} /> },
   { type: "slides", title: "Live slides", description: "The live presentation's slides as they look; switch its arrangement", icon: Layers, size: [3, 3], min: [1, 2], render: (p) => <LiveSlidesWidget {...p} /> },
   { type: "bible", title: "Bible", description: "Type a reference, pick verses from the chapter, step through them", icon: BookOpen, size: [2, 3], render: (p) => <BibleWidget {...p} /> },
@@ -623,6 +762,7 @@ export const WIDGETS: WidgetDef[] = [
   },
   { type: "macros", title: "Macros", description: "The admin's macros: several steps from one button", icon: Zap, size: [2, 1], min: [1, 1], render: (p) => <MacrosWidget {...p} /> },
   { type: "screen-presets", title: "Screen presets", description: "Switch each screen between the admin's layer presets", icon: MonitorCog, size: [2, 2], min: [1, 1], render: () => <ScreenPresetsWidget /> },
+  { type: "backgrounds", title: "Backgrounds", description: "Change the background of one screen or all of them", icon: Wallpaper, size: [2, 3], min: [2, 2], render: (p) => <BackgroundsWidget {...p} /> },
   { type: "dashboards", title: "Dashboards", description: "Switch between this mode's dashboards", icon: LayoutDashboard, size: [1, 1], render: (p) => <DashboardsWidget {...p} /> },
   { type: "stream", title: "Stream", description: "Go live / stop with the elapsed time", icon: Radio, size: [1, 1], render: (p) => <StreamWidget {...p} /> },
 ];

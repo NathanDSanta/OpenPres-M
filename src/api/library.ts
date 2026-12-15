@@ -67,4 +67,7 @@ export const libraryApi = {
     ),
   deleteArrangement: (id: string, name: string) =>
     apiDelete(`/presentations/${id}/arrangements/${encodeURIComponent(name)}`),
+  /** The arrangement the song is presented with ("default": as written; null: none of its own). */
+  setDefaultArrangement: (id: string, name: string | null) =>
+    apiPut<Presentation>(`/presentations/${id}/default-arrangement`, { name }),
 };

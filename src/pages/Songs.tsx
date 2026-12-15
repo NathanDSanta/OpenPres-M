@@ -27,7 +27,8 @@ export default function Songs() {
           libraryId={songs.source?.type === "library" ? songs.source.id : null}
           onQueryChange={songs.setQuery}
           onSelect={songs.setSelectedId}
-          onPresent={(id) => void presenterApi.load({ presentation_id: id, index: 0 }).then(markChanged).catch(notifyError)}
+          playlist={songs.playlist}
+          onPresent={(id) => void presenterApi.load({ presentation_id: id, index: 0, playlist_id: songs.playlist?.playlist.id }).then(markChanged).catch(notifyError)}
         />
         <PresentationPreview presentation={songs.presentation} selectedId={songs.selectedId} loading={songs.loadingPreview} />
       </div>

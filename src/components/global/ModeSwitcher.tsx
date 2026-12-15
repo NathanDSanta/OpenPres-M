@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Lock, LogOut, Repeat, Server } from "lucide-react";
+import { Check, Lock, LogOut, Repeat, Server, Smartphone } from "lucide-react";
 import { useManager } from "@/state/Manager";
 import { MODES, modeInfo, switchServer, type ModeInfo } from "@/lib/manager";
+import { setInterface, touchDevice, useTouchInterface } from "@/lib/touch";
 import logo from "@/assets/logo-mark.png";
 import "./styles/ModeSwitcher.css";
 
@@ -24,6 +25,7 @@ export function ModeAvatar({ mode, size }: { mode: ModeInfo; size: number }) {
 export default function ModeSwitcher() {
   const manager = useManager();
   const current = modeInfo(manager.mode);
+  const touch = useTouchInterface();
   // Where the panel opens: under the logo, left-aligned with it.
   const [open, setOpen] = useState<{ top: number; left: number } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -112,6 +114,11 @@ export default function ModeSwitcher() {
             })}
           </div>
           <div className="mode-switcher-actions">
+            {!touch && touchDevice() && (
+              <button className="mode-switcher-action" onClick={act(() => setInterface("touch"))}>
+                <Smartphone size={15} /> Touch interface
+              </button>
+            )}
             {manager.canSwitchServer && (
               <button className="mode-switcher-action" onClick={act(switchServer)}>
                 <Repeat size={15} /> Switch server

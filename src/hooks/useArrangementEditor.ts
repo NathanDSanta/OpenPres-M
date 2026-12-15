@@ -3,6 +3,7 @@ import { libraryApi, markChanged, useRevision } from "@/api";
 import { LIBRARY_TOPICS } from "@/api/events";
 import type { Arrangement, FlatSlide, Presentation, SlidesResponse } from "@/types";
 import { nextName } from "@/lib/duplicate";
+import { META_ARRANGEMENT } from "@/lib/arrangements";
 
 export type DragPayload =
   { type: "available"; group: string } | { type: "ordered"; index: number };
@@ -203,6 +204,22 @@ export function useArrangementEditor(presentation: Presentation) {
     }
   };
 
+  /** Present the selected arrangement by default; again on the song's own default: unset it. */
+  const toggleDefault = async () => {
+    if (!selectedArrangement || saving) return;
+    try {
+      setError(null);
+      setSaving(true);
+      const own = presentationData.metadata[META_ARRANGEMENT];
+      setPresentationData(await libraryApi.setDefaultArrangement(presentation.id, own === selectedArrangement ? null : selectedArrangement));
+      markChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not change the default arrangement.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const deleteArrangement = async () => {
     if (!selectedArrangement || arrangements.length <= 1 || saving) return;
 
@@ -289,5 +306,6 @@ export function useArrangementEditor(presentation: Presentation) {
     createArrangement,
     duplicateArrangement,
     deleteArrangement,
+    toggleDefault,
   };
 }

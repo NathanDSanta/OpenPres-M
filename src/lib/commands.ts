@@ -13,7 +13,7 @@ import {
   timersApi,
 } from "@/api";
 import { NAVIGATION } from "@/components/global/navigation";
-import type { AudioView, Macro, MediaPlaylist, ScreenView, ThemeSummary, TimerView, VideoDevice } from "@/types";
+import type { AudioView, ClearGroup, Macro, MediaPlaylist, ScreenView, ThemeSummary, TimerView, VideoDevice } from "@/types";
 
 /**
  * Everything the operator can do from the command bar or a keyboard shortcut. Every
@@ -45,6 +45,7 @@ export interface CommandData {
   cameras: VideoDevice[];
   screens: ScreenView[];
   macros: Macro[];
+  clearGroups: ClearGroup[];
 }
 
 /** The pages (names as in the top bar) and Settings; `also`: what they were called before. */
@@ -182,6 +183,10 @@ export function dynamicCommands(data: CommandData): CommandDef[] {
   for (const cam of data.cameras) {
     out.push({ id: `camera.show:${cam.id}`, group: "Layers", title: `Show camera ${cam.name}`, hint: "video input layer", run: () => liveApi.setVideoInput(cam.id) });
   }
+  for (const g of data.clearGroups) {
+    const title = /^clear\b/i.test(g.name.trim()) ? g.name.trim() : `Clear ${g.name.trim()}`;
+    out.push({ id: `clear.group:${g.id}`, group: "Clear", title, hint: "clear group", run: () => liveApi.runClearGroup(g.id) });
+  }
   for (const m of data.macros) {
     out.push({
       id: `macro.run:${m.id}`,
@@ -204,7 +209,7 @@ export async function loadCommandData(): Promise<CommandData> {
       return fallback;
     }
   };
-  const [audio, props, timers, folders, cameras, screens, macros] = await Promise.all([
+  const [audio, props, timers, folders, cameras, screens, macros, clearGroups] = await Promise.all([
     safe(audioApi.get(), null),
     safe(themesApi.list("props"), []),
     safe(timersApi.list(), []),
@@ -212,8 +217,9 @@ export async function loadCommandData(): Promise<CommandData> {
     safe(devicesApi.listVideo(), []),
     safe(screensApi.list(), []),
     safe(macrosApi.list().then((f) => f.macros), []),
+    safe(liveApi.clearGroups().then((f) => f.groups), []),
   ]);
-  return { audio, props, timers, folders, cameras, screens, macros };
+  return { audio, props, timers, folders, cameras, screens, macros, clearGroups };
 }
 
 // ---------- key combinations ----------
