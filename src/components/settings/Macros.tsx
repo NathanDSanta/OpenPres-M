@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -301,6 +301,7 @@ function MacroEditor({
   data,
   status,
   saved,
+  readOnly,
   onChange,
   onDuplicate,
   onDelete,
@@ -310,6 +311,8 @@ function MacroEditor({
   status: MacrosStatus | null;
   /** Whether the server has this version (it can only run what it has). */
   saved: boolean;
+  /** Shown, run, not changed. */
+  readOnly: boolean;
   onChange: (m: Macro) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -357,7 +360,7 @@ function MacroEditor({
         <span className="clear-group-badge">
           <Icon size={18} />
         </span>
-        <input className="input macro-name" value={macro.name} maxLength={40} onChange={(e) => onChange({ ...macro, name: e.target.value })} aria-label="Name" />
+        <input className="input macro-name" value={macro.name} maxLength={40} readOnly={readOnly} onChange={(e) => onChange({ ...macro, name: e.target.value })} aria-label="Name" />
         <div className="macro-head-actions">
           {running ? (
             <button className="btn btn-small" onClick={() => void macrosApi.stop(macro.id).then(markChanged).catch(notifyError)}>
@@ -373,112 +376,133 @@ function MacroEditor({
               <Play size={13} /> Run
             </button>
           )}
-          <button className="icon-btn" onClick={onDuplicate} title="Duplicate">
-            <Copy size={14} />
-          </button>
-          <button className="icon-btn" onClick={onDelete} title="Delete">
-            <Trash2 size={14} />
-          </button>
-        </div>
-      </div>
-      <div className="macro-looks">
-        <div className="clear-group-icons" role="radiogroup" aria-label="Icon">
-          {Object.entries(MACRO_ICONS).map(([name, I]) => (
-            <button key={name} className={`icon-btn${macro.icon === name ? " active" : ""}`} onClick={() => onChange({ ...macro, icon: name })} title={name} role="radio" aria-checked={macro.icon === name}>
-              <I size={14} />
-            </button>
-          ))}
-        </div>
-        <div className="macro-colors" role="radiogroup" aria-label="Colour">
-          {MACRO_COLORS.map((c) => (
-            <button key={c} className={`macro-color${macro.color.toUpperCase() === c ? " active" : ""}`} style={{ background: c }} onClick={() => onChange({ ...macro, color: c })} title={c} role="radio" aria-checked={macro.color.toUpperCase() === c} />
-          ))}
-          <input className="group-class-color" type="color" value={macro.color.slice(0, 7)} onChange={(e) => onChange({ ...macro, color: e.target.value.toUpperCase() })} title="Another colour" />
-        </div>
-      </div>
-
-      <h3 className="macro-section">Steps</h3>
-      {macro.steps.length ? (
-        <ol className="macro-steps">
-          {macro.steps.map((step, i) => (
-            <li key={i} className={`macro-step${stepComplete(step) ? "" : " incomplete"}`}>
-              <span className="macro-step-n">{i + 1}</span>
-              <Select value={step.type} options={STEP_OPTIONS} onChange={(type) => setSteps(macro.steps.map((s, j) => (j === i ? newStep(type, data) : s)))} className="macro-step-type" />
-              <div className="macro-step-fields">
-                <StepFields step={step} data={data} onChange={(s) => setSteps(macro.steps.map((x, j) => (j === i ? s : x)))} />
-              </div>
-              <div className="macro-step-actions">
-                <button className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} title="Move up">
-                  <ArrowUp size={13} />
-                </button>
-                <button className="icon-btn" disabled={i === macro.steps.length - 1} onClick={() => move(i, 1)} title="Move down">
-                  <ArrowDown size={13} />
-                </button>
-                <button className="icon-btn" onClick={() => setSteps(macro.steps.filter((_, j) => j !== i))} title="Remove step">
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="muted small">No steps yet. Add what it should do, in order.</p>
-      )}
-      <div className="macro-add">
-        <Select<MacroStepType>
-          value={null}
-          placeholder={
+          {!readOnly && (
             <>
-              <Plus size={13} /> Add a step
+              <button className="icon-btn" onClick={onDuplicate} title="Duplicate">
+                <Copy size={14} />
+              </button>
+              <button className="icon-btn" onClick={onDelete} title="Delete">
+                <Trash2 size={14} />
+              </button>
             </>
-          }
-          options={STEP_OPTIONS}
-          onChange={(type) => setSteps([...macro.steps, newStep(type, data)])}
-          disabled={macro.steps.length >= 50}
-        />
-      </div>
-
-      <h3 className="macro-section">Starts by itself</h3>
-      {macro.triggers.map((t, i) => (
-        <div key={i} className="macro-trigger">
-          <TriggerFields trigger={t} data={data} onChange={(next) => setTriggers(macro.triggers.map((x, j) => (j === i ? next : x)))} />
-          <button className="icon-btn" onClick={() => setTriggers(macro.triggers.filter((_, j) => j !== i))} title="Remove">
-            <Trash2 size={13} />
-          </button>
+          )}
         </div>
-      ))}
-      <div className="macro-add">
-        <button className="btn btn-small" disabled={macro.triggers.length >= 8} onClick={() => setTriggers([...macro.triggers, { type: "service", service_id: null, minutes_before: 30 }])}>
-          <CalendarClock size={13} /> Before a service
-        </button>
-        <button className="btn btn-small" disabled={macro.triggers.length >= 8} onClick={() => setTriggers([...macro.triggers, { type: "presentation", presentation_id: null, when: "begins" }])}>
-          <Presentation size={13} /> When a presentation goes live or comes off
-        </button>
       </div>
-      {macro.triggers.some((t) => t.type === "service") && <p className="muted small">It runs once for each service, and never for a service that has already begun.</p>}
-
-      <h3 className="macro-section">Shortcut and Stream Deck</h3>
-      <div className="macro-shortcut">
-        <Keyboard size={14} className="macro-trigger-icon" />
-        {combos.map((combo) => (
-          <span key={combo} className="kb-key">
-            <kbd>{prettyCombo(combo)}</kbd>
-            <button className="icon-btn" onClick={() => unassign(combo)} title="Remove shortcut">
-              <X size={11} />
-            </button>
-          </span>
-        ))}
-        {recording ? (
-          <Recorder onDone={(combo) => void assign(combo)} />
-        ) : (
-          <button className="btn btn-small" onClick={() => setRecording(true)}>
-            <Plus size={13} /> {combos.length ? "Another shortcut" : "Set a shortcut"}
-          </button>
+      <fieldset className="macro-fields" disabled={readOnly}>
+        {!readOnly && (
+          <div className="macro-looks">
+            <div className="clear-group-icons" role="radiogroup" aria-label="Icon">
+              {Object.entries(MACRO_ICONS).map(([name, I]) => (
+                <button key={name} className={`icon-btn${macro.icon === name ? " active" : ""}`} onClick={() => onChange({ ...macro, icon: name })} title={name} role="radio" aria-checked={macro.icon === name}>
+                  <I size={14} />
+                </button>
+              ))}
+            </div>
+            <div className="macro-colors" role="radiogroup" aria-label="Colour">
+              {MACRO_COLORS.map((c) => (
+                <button key={c} className={`macro-color${macro.color.toUpperCase() === c ? " active" : ""}`} style={{ background: c }} onClick={() => onChange({ ...macro, color: c })} title={c} role="radio" aria-checked={macro.color.toUpperCase() === c} />
+              ))}
+              <input className="group-class-color" type="color" value={macro.color.slice(0, 7)} onChange={(e) => onChange({ ...macro, color: e.target.value.toUpperCase() })} title="Another colour" />
+            </div>
+          </div>
         )}
-      </div>
-      <p className="muted small">
-        Shortcuts set here work on every manager. It's also in the Macros widget and the command bar, and on the Stream Deck: put the OpenPres <b>Macro</b> action on a key and choose “{macro.name.trim() || "this macro"}”. The key shows this icon and colour.
-      </p>
+
+        <h3 className="macro-section">Steps</h3>
+        {macro.steps.length ? (
+          <ol className="macro-steps">
+            {macro.steps.map((step, i) => (
+              <li key={i} className={`macro-step${stepComplete(step) ? "" : " incomplete"}`}>
+                <span className="macro-step-n">{i + 1}</span>
+                <Select value={step.type} options={STEP_OPTIONS} onChange={(type) => setSteps(macro.steps.map((s, j) => (j === i ? newStep(type, data) : s)))} className="macro-step-type" />
+                <div className="macro-step-fields">
+                  <StepFields step={step} data={data} onChange={(s) => setSteps(macro.steps.map((x, j) => (j === i ? s : x)))} />
+                </div>
+                {!readOnly && (
+                  <div className="macro-step-actions">
+                    <button className="icon-btn" disabled={i === 0} onClick={() => move(i, -1)} title="Move up">
+                      <ArrowUp size={13} />
+                    </button>
+                    <button className="icon-btn" disabled={i === macro.steps.length - 1} onClick={() => move(i, 1)} title="Move down">
+                      <ArrowDown size={13} />
+                    </button>
+                    <button className="icon-btn" onClick={() => setSteps(macro.steps.filter((_, j) => j !== i))} title="Remove step">
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="muted small">{readOnly ? "No steps yet." : "No steps yet. Add what it should do, in order."}</p>
+        )}
+        {!readOnly && (
+          <div className="macro-add">
+            <Select<MacroStepType>
+              value={null}
+              placeholder={
+                <>
+                  <Plus size={13} /> Add a step
+                </>
+              }
+              options={STEP_OPTIONS}
+              onChange={(type) => setSteps([...macro.steps, newStep(type, data)])}
+              disabled={macro.steps.length >= 50}
+            />
+          </div>
+        )}
+
+        <h3 className="macro-section">Starts by itself</h3>
+        {macro.triggers.map((t, i) => (
+          <div key={i} className="macro-trigger">
+            <TriggerFields trigger={t} data={data} onChange={(next) => setTriggers(macro.triggers.map((x, j) => (j === i ? next : x)))} />
+            {!readOnly && (
+              <button className="icon-btn" onClick={() => setTriggers(macro.triggers.filter((_, j) => j !== i))} title="Remove">
+                <Trash2 size={13} />
+              </button>
+            )}
+          </div>
+        ))}
+        {!readOnly && (
+          <div className="macro-add">
+            <button className="btn btn-small" disabled={macro.triggers.length >= 8} onClick={() => setTriggers([...macro.triggers, { type: "service", service_id: null, minutes_before: 30 }])}>
+              <CalendarClock size={13} /> Before a service
+            </button>
+            <button className="btn btn-small" disabled={macro.triggers.length >= 8} onClick={() => setTriggers([...macro.triggers, { type: "presentation", presentation_id: null, when: "begins" }])}>
+              <Presentation size={13} /> When a presentation goes live or comes off
+            </button>
+          </div>
+        )}
+        {readOnly && !macro.triggers.length && <p className="muted small">Only when it's run.</p>}
+        {macro.triggers.some((t) => t.type === "service") && <p className="muted small">It runs once for each service, and never for a service that has already begun.</p>}
+
+        <h3 className="macro-section">Shortcut and Stream Deck</h3>
+        <div className="macro-shortcut">
+          <Keyboard size={14} className="macro-trigger-icon" />
+          {combos.map((combo) => (
+            <span key={combo} className="kb-key">
+              <kbd>{prettyCombo(combo)}</kbd>
+              {!readOnly && (
+                <button className="icon-btn" onClick={() => unassign(combo)} title="Remove shortcut">
+                  <X size={11} />
+                </button>
+              )}
+            </span>
+          ))}
+          {readOnly ? (
+            !combos.length && <span className="muted small">No shortcut</span>
+          ) : recording ? (
+            <Recorder onDone={(combo) => void assign(combo)} />
+          ) : (
+            <button className="btn btn-small" onClick={() => setRecording(true)}>
+              <Plus size={13} /> {combos.length ? "Another shortcut" : "Set a shortcut"}
+            </button>
+          )}
+        </div>
+        <p className="muted small">
+          Shortcuts set here work on every manager. It's also in the Macros widget and the command bar, and on the Stream Deck: put the OpenPres <b>Macro</b> action on a key and choose “{macro.name.trim() || "this macro"}”. The key shows this icon and colour.
+        </p>
+      </fieldset>
 
       {runs.length > 0 && (
         <>
@@ -501,8 +525,11 @@ function MacroEditor({
 
 // ---------- the tab ----------
 
-/** Macros: steps the server runs in order, from a button or by themselves. The admin's. */
-export default function MacrosTab() {
+/**
+ * Macros: steps the server runs in order, from a button or by themselves. Everyone sees and
+ * runs them; only the admin changes them (`readOnly` otherwise). `actions`: next to the title.
+ */
+export default function MacrosTab({ readOnly = false, actions }: { readOnly?: boolean; actions?: ReactNode }) {
   const { data } = useLive(() => macrosApi.list(), [], ["macros"]);
   const { data: status } = useLive(() => macrosApi.status(), [], ["macros"]);
   const macroData = useMacroData();
@@ -519,11 +546,13 @@ export default function MacrosTab() {
   }, [data, draft]);
   // A macro with a step still to choose isn't saved until it's chosen.
   const valid = draft?.every((m) => m.name.trim() && m.steps.every(stepComplete)) ?? false;
-  const state = useAutosave("macros", valid ? draft : null, (macros) => macrosApi.save({ macros }));
+  const state = useAutosave("macros", valid && !readOnly ? draft : null, (macros) => macrosApi.save({ macros }));
   const savedJson = useMemo(() => new Map((data?.macros ?? []).map((m) => [m.id, JSON.stringify(m)])), [data]);
-  if (!draft) return <div className="empty">Loading…</div>;
+  if (!draft || !data) return <div className="empty">Loading…</div>;
+  // Read only: always what the server has (someone may be changing it).
+  const list = readOnly ? data.macros : draft;
 
-  const current = draft.find((m) => m.id === selected) ?? null;
+  const current = list.find((m) => m.id === selected) ?? null;
   const update = (m: Macro) => setDraft(draft.map((x) => (x.id === m.id ? m : x)));
   const add = (m: Macro, after?: string) => {
     const at = after ? draft.findIndex((x) => x.id === after) + 1 : draft.length;
@@ -550,7 +579,8 @@ export default function MacrosTab() {
         <h2 className="card-title">
           Macros
           <div className="page-actions">
-            {valid ? saveLabel(state) && <span className={`save-state${state.status === "error" ? " error" : ""}`}>{saveLabel(state)}</span> : <span className="save-state error">Choose what each step does to save</span>}
+            {readOnly ? null : valid ? saveLabel(state) && <span className={`save-state${state.status === "error" ? " error" : ""}`}>{saveLabel(state)}</span> : <span className="save-state error">Choose what each step does to save</span>}
+            {!readOnly && (
             <button
               className="btn btn-small"
               disabled={draft.length >= 64}
@@ -562,16 +592,18 @@ export default function MacrosTab() {
             >
               <Plus size={14} /> New macro
             </button>
+            )}
+            {actions}
           </div>
         </h2>
         <p className="muted small">
           Several steps in a row (present a song, show a prop, unmute a bus, wait, start the stream…) from one button, a shortcut or a Stream Deck key, or by themselves before a service or when a
           presentation goes live. Anyone can run them; only the admin changes them.
         </p>
-        {draft.length ? (
+        {list.length ? (
           <div className="macros-layout">
             <div className="macro-list" role="listbox" aria-label="Macros">
-              {draft.map((m) => {
+              {list.map((m) => {
                 const I = macroIcon(m.icon);
                 const running = status?.running.includes(m.id);
                 return (
@@ -604,6 +636,7 @@ export default function MacrosTab() {
                 data={macroData}
                 status={status ?? null}
                 saved={savedJson.get(current.id) === JSON.stringify(current)}
+                readOnly={readOnly}
                 onChange={update}
                 onDuplicate={() => add({ ...current, id: newId(), name: copyName(current.name, draft.map((m) => m.name)) }, current.id)}
                 onDelete={() => void remove(current)}

@@ -28,6 +28,7 @@ import Themes from "./pages/Themes";
 import Live from "./pages/Live";
 import Bible from "./pages/Bible";
 import Services from "./pages/Timers";
+import Macros from "./pages/Macros";
 import Settings from "./pages/Settings";
 import PresentationWindow from "./pages/PresentationWindow";
 import Viewer from "./pages/Viewer";
@@ -73,6 +74,7 @@ function AppShell() {
             {page("/themes", <Themes />)}
             {page("/services", <Services />)}
             <Route path="/timers" element={<Navigate to="/services" replace />} />
+            {page("/macros", <Macros />)}
             {page("/live", <Live />)}
             <Route path="/stream" element={<Navigate to="/live" replace />} />
             <Route path="/settings" element={<Settings />} />
