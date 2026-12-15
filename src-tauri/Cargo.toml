@@ -3,6 +3,7 @@ name = "openpres-manager"
 version = "0.11.1"
 edition = "2021"
 description = "OpenPres Manager: finds OpenPres servers on the network and manages them"
+license = "GPL-3.0-or-later"
 
 [[bin]]
 name = "openpres-manager"
