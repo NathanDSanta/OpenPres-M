@@ -33,6 +33,7 @@ import {
   Timer,
   Video,
   VideoOff,
+  Wallpaper,
   Zap,
 } from "lucide-react";
 import {
@@ -62,6 +63,7 @@ import { can } from "@/lib/manager";
 import ClearWidget from "./ClearWidget";
 import LiveSlidesWidget from "./LiveSlidesWidget";
 import ScreenPresetsWidget from "./ScreenPresetsWidget";
+import BackgroundsWidget from "./BackgroundsWidget";
 import DashboardsWidget from "./DashboardsWidget";
 import Transport from "@/components/media/Transport";
 import { BusStrip } from "@/components/audio/BusStrip";
@@ -623,6 +625,7 @@ export const WIDGETS: WidgetDef[] = [
   },
   { type: "macros", title: "Macros", description: "The admin's macros: several steps from one button", icon: Zap, size: [2, 1], min: [1, 1], render: (p) => <MacrosWidget {...p} /> },
   { type: "screen-presets", title: "Screen presets", description: "Switch each screen between the admin's layer presets", icon: MonitorCog, size: [2, 2], min: [1, 1], render: () => <ScreenPresetsWidget /> },
+  { type: "backgrounds", title: "Backgrounds", description: "Change the background of one screen or all of them", icon: Wallpaper, size: [2, 3], min: [2, 2], render: (p) => <BackgroundsWidget {...p} /> },
   { type: "dashboards", title: "Dashboards", description: "Switch between this mode's dashboards", icon: LayoutDashboard, size: [1, 1], render: (p) => <DashboardsWidget {...p} /> },
   { type: "stream", title: "Stream", description: "Go live / stop with the elapsed time", icon: Radio, size: [1, 1], render: (p) => <StreamWidget {...p} /> },
 ];
