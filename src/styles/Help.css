@@ -48,6 +48,12 @@
   font-size: 18px;
 }
 
+.help-intro {
+  margin: -8px 0 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
 .help-step {
   display: flex;
   flex-direction: column;
