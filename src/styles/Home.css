@@ -360,6 +360,42 @@
   font-size: 12px;
 }
 
+.wg-playlist-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Songs already sung in the service: ticked and dimmed. */
+.wg-list .list-row.sung > .grow {
+  color: var(--text-muted);
+}
+
+.wg-sung {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  color: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.list-row.sung .wg-sung {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Dragging a song into or along a playlist: a line where it will land. */
+.list-row.drop-before {
+  box-shadow: inset 0 2px 0 0 var(--accent);
+}
+
+.list-row.drop-after {
+  box-shadow: inset 0 -2px 0 0 var(--accent);
+}
+
 .wg-empty {
   margin: auto;
   text-align: center;

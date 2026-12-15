@@ -17,6 +17,8 @@ export function useSongs() {
   const [query, setQuery] = useState("");
 
   const [presentations, setPresentations] = useState<PresentationSummary[]>([]);
+  /** The listed playlist, and where each listed song stands in it (missing songs skipped). */
+  const [playlist, setPlaylist] = useState<{ playlist: Playlist; positions: number[] } | null>(null);
   const [presentation, setPresentation] = useState<Presentation | null>(null);
 
   const [loadingSources, setLoadingSources] = useState(true);
@@ -58,14 +60,17 @@ export function useSongs() {
       setLoadingList((loading) => loading || presentations.length === 0);
       try {
         let items: PresentationSummary[];
+        let listed: typeof playlist = null;
         if (current.type === "all") items = await libraryApi.listAllPresentations();
         else if (current.type === "library") items = await libraryApi.listPresentations(current.id);
         else {
           const result = await playlistApi.resolve(current.id);
           items = result.items.flatMap((item) => (item.missing ? [] : [item.summary]));
+          listed = { playlist: result.playlist, positions: result.items.flatMap((item, i) => (item.missing ? [] : [i])) };
         }
         if (cancelled) return;
         setPresentations(items);
+        setPlaylist(listed);
         setError(null);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "Could not load presentations.");
@@ -117,6 +122,8 @@ export function useSongs() {
     query,
     setQuery,
     presentations: filtered,
+    /** Set when a playlist is listed; positions only while not searching (so rows can move). */
+    playlist: playlist && { playlist: playlist.playlist, positions: query.trim() ? undefined : playlist.positions },
     selectedId: songsSelection,
     presentation,
     loadingSources,

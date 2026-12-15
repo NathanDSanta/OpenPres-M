@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useBuses } from "@/hooks/useBuses";
 import {
   BookOpen,
+  Check,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
@@ -68,8 +69,8 @@ import { BusStrip } from "@/components/audio/BusStrip";
 import Select from "@/components/ui/Select";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { contextEntries } from "@/components/global/ContextMenu";
-import { addToPlaylist } from "@/lib/presentations";
-import { PRESENTATION_DRAG } from "@/components/songs/SourceSelector";
+import { addToPlaylist, moveInPlaylist, setSung } from "@/lib/presentations";
+import { PLAYLIST_ROW_DRAG, PRESENTATION_DRAG, draggedRow, dropAt } from "@/components/songs/SourceSelector";
 import { useApp } from "@/state/AppContext";
 import { useScene, useNow } from "@/hooks/useScene";
 import { formatClock, formatDuration, timerValue } from "@/lib/format";
@@ -218,13 +219,25 @@ function PresenterSettings({ config, setConfig }: WidgetProps) {
 
 // ---------------- songs ----------------
 
+type SongItem = { id: string; title: string; hint?: string; /** Position in the playlist. */ at?: number };
+
+/** What a playlist's rows add: sung marks and dragging to reorder. */
+interface PlaylistRows {
+  id: string;
+  /** Absent with a server without marks. */
+  sung?: string[];
+  /** A song or a row dropped to stand before position `to`. */
+  onDrop: (e: React.DragEvent, to: number) => void;
+}
+
 /** Click selects, double-click presents (from the first slide); right-click for more. */
-function SongRows({ items, liveIds }: { items: { id: string; title: string; hint?: string }[]; liveIds: string[] }) {
+function SongRows({ items, liveIds, playlist }: { items: SongItem[]; liveIds: string[]; playlist?: PlaylistRows }) {
   const [selected, setSelected] = useState<string | null>(null);
+  const [over, setOver] = useState<number | null>(null);
   const { data: playlists } = useLive(() => playlistApi.list(), [], ["playlists"]);
   const { setSongsSelection, setReflowSelection } = useApp();
   const navigate = useNavigate();
-  const present = (id: string) => run(presenterApi.load({ presentation_id: id, index: 0 }));
+  const present = (id: string) => run(presenterApi.load({ presentation_id: id, index: 0, playlist_id: playlist?.id }));
   const menuFor = (p: { id: string; title: string }): MenuEntry[] => [
     { key: "present", label: "Present", icon: <Play size={13} />, hint: "double-click", onSelect: () => present(p.id) },
     {
@@ -255,16 +268,33 @@ function SongRows({ items, liveIds }: { items: { id: string; title: string; hint
     },
   ];
   return (
-    <div className="wg-list">
-      {items.map((p) => (
+    <div className="wg-list" onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}>
+      {items.map((p, i) => {
+        const sung = playlist?.sung?.includes(p.id);
+        const at = p.at ?? i;
+        return (
         <button
-          key={p.id}
+          key={p.at ?? p.id}
           ref={(el) => contextEntries(el, () => (setSelected(p.id), menuFor(p)))}
-          className={`list-row${p.id === selected ? " active" : ""}${liveIds.includes(p.id) ? " live" : ""}`}
+          className={`list-row${p.id === selected ? " active" : ""}${liveIds.includes(p.id) ? " live" : ""}${sung ? " sung" : ""}${over === at ? " drop-before" : over === at + 1 && i === items.length - 1 ? " drop-after" : ""}`}
           draggable
           onDragStart={(e) => {
             e.dataTransfer.setData(PRESENTATION_DRAG, p.id);
+            if (playlist) e.dataTransfer.setData(PLAYLIST_ROW_DRAG, `${playlist.id}:${at}`);
             e.dataTransfer.effectAllowed = "copyMove";
+          }}
+          onDragOver={(e) => {
+            if (!playlist || !e.dataTransfer.types.includes(PRESENTATION_DRAG)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = e.dataTransfer.types.includes(PLAYLIST_ROW_DRAG) ? "move" : "copy";
+            setOver(dropAt(e, at));
+          }}
+          onDrop={(e) => {
+            if (!playlist) return;
+            e.stopPropagation();
+            setOver(null);
+            playlist.onDrop(e, dropAt(e, at));
           }}
           onClick={() => setSelected(p.id)}
           onDoubleClick={() => present(p.id)}
@@ -273,11 +303,27 @@ function SongRows({ items, liveIds }: { items: { id: string; title: string; hint
           }}
           title="Double-click to present"
         >
+          {playlist?.sung && (
+            <span
+              className="wg-sung"
+              role="checkbox"
+              aria-checked={sung}
+              title={sung ? "Sung" : "Mark as sung"}
+              onClick={(e) => {
+                e.stopPropagation();
+                void setSung(playlist.id, p.id, !sung).catch(notifyError);
+              }}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              {sung && <Check size={11} strokeWidth={3} />}
+            </span>
+          )}
           {liveIds.includes(p.id) && <span className="wg-live-dot" />}
           <span className="grow">{p.title}</span>
           {p.hint && <span className="muted small">{p.hint}</span>}
         </button>
-      ))}
+        );
+      })}
       {items.length === 0 && <div className="muted small wg-empty">Nothing here.</div>}
     </div>
   );
@@ -290,7 +336,18 @@ function PlaylistWidget({ config, setConfig }: WidgetProps) {
   const { data: live } = useLive(() => presenterApi.getState(), [], SHOW_TOPICS);
   const liveIds = [live?.slides?.presentation_id, live?.announcements?.presentation_id].filter(Boolean) as string[];
   const [dropping, setDropping] = useState(false);
-  // A song dragged here (from a library widget or the Songs page) is added at the end.
+  const count = data?.playlist.presentation_ids.length ?? 0;
+  // A song dragged here (from a library widget or the Songs page) is added where it's
+  // dropped, at the end below the rows; a row of the list moves there.
+  const drop = (e: React.DragEvent, to: number) => {
+    setDropping(false);
+    const presentation = e.dataTransfer.getData(PRESENTATION_DRAG);
+    if (!id || !presentation) return;
+    e.preventDefault();
+    const row = draggedRow(e, id);
+    void (row !== null ? moveInPlaylist(id, row, to) : addToPlaylist(id, presentation, to)).catch(notifyError);
+  };
+  const sung = data?.playlist.sung;
   return (
     <div
       className={`wg-column${dropping ? " drop-target" : ""}`}
@@ -301,16 +358,23 @@ function PlaylistWidget({ config, setConfig }: WidgetProps) {
         setDropping(true);
       }}
       onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDropping(false)}
-      onDrop={(e) => {
-        setDropping(false);
-        const presentation = e.dataTransfer.getData(PRESENTATION_DRAG);
-        if (!id || !presentation) return;
-        e.preventDefault();
-        void addToPlaylist(id, presentation).then(markChanged).catch(notifyError);
-      }}
+      onDrop={(e) => drop(e, count)}
     >
-      <Select small value={id} placeholder="No playlists" options={(playlists ?? []).map((p) => ({ value: p.id, label: p.name }))} onChange={(playlistId) => setConfig({ playlistId })} />
-      <SongRows liveIds={liveIds} items={(data?.items ?? []).flatMap((i) => (i.missing ? [] : [{ id: i.summary.id, title: i.summary.title }]))} />
+      <div className="wg-row wg-playlist-head">
+        <div>
+          <Select small value={id} placeholder="No playlists" options={(playlists ?? []).map((p) => ({ value: p.id, label: p.name }))} onChange={(playlistId) => setConfig({ playlistId })} />
+        </div>
+        {!!sung?.length && (
+          <button className="icon-btn" title="Clear the sung marks" onClick={() => void setSung(id).catch(notifyError)}>
+            <RotateCcw size={13} />
+          </button>
+        )}
+      </div>
+      <SongRows
+        liveIds={liveIds}
+        playlist={id ? { id, sung, onDrop: drop } : undefined}
+        items={(data?.items ?? []).flatMap((i, at) => (i.missing ? [] : [{ id: i.summary.id, title: i.summary.title, at }]))}
+      />
     </div>
   );
 }
