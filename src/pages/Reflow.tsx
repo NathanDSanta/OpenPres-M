@@ -23,8 +23,11 @@ interface Block {
   image?: string | null;
 }
 
-const toBlocks = (p: Presentation): Block[] =>
-  p.groups.flatMap((g) => g.slides.map((s) => ({ key: newId(), group: g.name, text: s.text, image: s.image ?? null })));
+/** A song without slides (just made) starts with one empty Verse 1 slide to type in. */
+const toBlocks = (p: Presentation): Block[] => {
+  const blocks = p.groups.flatMap((g) => g.slides.map((s) => ({ key: newId(), group: g.name, text: s.text, image: s.image ?? null })));
+  return blocks.length ? blocks : [{ key: newId(), group: "Verse 1", text: "" }];
+};
 
 /** Rebuilds groups in order; empty slides are skipped (the file format has none). */
 function toGroups(blocks: Block[]): Group[] {
@@ -149,7 +152,8 @@ function ReflowEditor({ presentation }: { presentation: Presentation }) {
   const refs = useRef(new Map<string, HTMLTextAreaElement>());
   const lastSaved = useRef(JSON.stringify(presentation.groups));
   const dirty = useRef(false);
-  const focusNext = useRef<{ key: string; pos: number | "end" } | null>(null);
+  // A new song opens ready to type.
+  const focusNext = useRef<{ key: string; pos: number | "end" } | null>(presentation.groups.length ? null : { key: blocks[0].key, pos: 0 });
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
