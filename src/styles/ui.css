@@ -301,6 +301,13 @@
   color: #ff8a9a;
   font-size: 12px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* An indicator that is off keeps its place, so the text next to it doesn't move. */
+.badge-live.off,
+.wg-live-dot.off {
+  visibility: hidden;
 }
 
 .badge-live::before {

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { FileUp, ImagePlus, LayoutGrid, Moon, Power, Radio, Settings as SettingsIcon } from "lucide-react";
+import { CircleHelp, FileUp, ImagePlus, LayoutGrid, Moon, Power, Radio, Settings as SettingsIcon } from "lucide-react";
 import { streamApi } from "@/api/stream";
 import { useLive } from "@/api/events";
 import { formatDuration } from "@/lib/format";
@@ -139,7 +139,7 @@ export default function TopBar() {
           </span>
         )}
         {streams && <button
-          className={`btn btn-small ${running ? "btn-live" : ""}`}
+          className={`btn btn-small topbar-stream ${running ? "btn-live" : ""}`}
           onClick={() => void toggleStream()}
           disabled={busy}
           title={running ? "Stop the stream" : "Start the stream (settings on the Stream page)"}
@@ -162,6 +162,9 @@ export default function TopBar() {
             <Power size={15} />
           </button>
         )}
+        <NavLink to="/help" className={({ isActive }) => `icon-btn topbar-settings${isActive ? " active" : ""}`} title="Help" aria-label="Help">
+          <CircleHelp size={16} />
+        </NavLink>
         <NavLink to="/settings" className={({ isActive }) => `icon-btn topbar-settings${isActive ? " active" : ""}`} title="Settings" aria-label="Settings">
           <SettingsIcon size={16} />
         </NavLink>

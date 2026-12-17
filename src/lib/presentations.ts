@@ -1,6 +1,14 @@
 import { libraryApi, markChanged, playlistApi } from "@/api";
 import type { DesignRef, Presentation } from "@/types";
 
+/** A new song with only its title, for its lyrics to be typed in Edit text. */
+export async function newSong(libraryId: string, title: string, playlistId?: string): Promise<Presentation> {
+  const song = await libraryApi.createPresentation(libraryId, { metadata: { title }, groups: [] });
+  if (playlistId) await addToPlaylist(playlistId, song.id);
+  markChanged();
+  return song;
+}
+
 /** Rewrites a presentation's metadata (layer, theme, design). */
 export async function updateMetadata(id: string, change: (metadata: Record<string, string>) => void): Promise<Presentation> {
   const p = await libraryApi.getPresentation(id);
@@ -53,6 +61,15 @@ export async function moveInPlaylist(playlistId: string, from: number, to: numbe
   const [moved] = ids.splice(from, 1);
   ids.splice(to > from ? to - 1 : to, 0, moved);
   await playlistApi.update(playlistId, { name: playlist.name, presentation_ids: ids });
+  markChanged();
+}
+
+/** Takes the song at `at` out of a playlist (its sung mark too, unless it's there again). */
+export async function removeFromPlaylist(playlistId: string, at: number) {
+  const playlist = await playlistApi.get(playlistId);
+  const ids = playlist.presentation_ids.filter((_, i) => i !== at);
+  const sung = playlist.sung?.filter((id) => ids.includes(id));
+  await playlistApi.update(playlistId, { name: playlist.name, presentation_ids: ids, ...(sung ? { sung } : {}) });
   markChanged();
 }
 

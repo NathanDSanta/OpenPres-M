@@ -1,18 +1,40 @@
 import { useState } from "react";
-import { Plus, RefreshCw, RotateCcw } from "lucide-react";
+import { Plus, RefreshCw, RotateCcw, SlidersVertical, Workflow } from "lucide-react";
 import { audioApi, devicesApi, markChanged, useLive } from "@/api";
 import { BusStrip } from "@/components/audio/BusStrip";
+import { BusGraph } from "@/components/audio/BusGraph";
+import Tabs from "@/components/ui/Tabs";
 import BusSettings from "@/components/audio/BusSettings";
 import { defaultBus, isUnusedBus, MAX_BUSES, useBuses } from "@/hooks/useBuses";
 import { notifyError, useDialogs } from "@/state/Dialogs";
 import "@/styles/Audio.css";
 
 /**
- * The mixer: up to 16 stereo buses, added and removed as needed. Each bus takes one input
- * device (plus any media player routed to it) and plays on one output device; the settings
- * button picks both.
+ * The mixer: up to 16 stereo buses, added and removed as needed. Each bus mixes its input
+ * devices (plus any media player routed to it) and plays on its output devices; the settings
+ * button picks them.
  */
+type View = "strips" | "graph";
+const VIEW_KEY = "openpres.audio.view";
+
+function savedView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "graph" ? "graph" : "strips";
+  } catch {
+    return "strips";
+  }
+}
+
 export default function Audio() {
+  const [shownAs, setShownAs] = useState<View>(savedView);
+  const show = (v: View) => {
+    setShownAs(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* not kept */
+    }
+  };
   const { data: view, setData } = useLive(() => audioApi.get());
   const { data: devices, reload: reloadDevices } = useLive(() => devicesApi.listAudio());
   const [editing, setEditing] = useState<number | null>(null);
@@ -31,7 +53,7 @@ export default function Audio() {
       });
       if (!ok) return;
       try {
-        setData(await audioApi.updateBus(n, defaultBus(n)));
+        setData(await audioApi.updateBus(n, defaultBus(n, view)));
         markChanged();
       } catch (err) {
         notifyError(err);
@@ -46,6 +68,14 @@ export default function Audio() {
   return (
     <section className="page audio-page">
       <div className="audio-toolbar">
+        <Tabs
+          tabs={[
+            { id: "strips", label: <><SlidersVertical size={14} /> Strips</> },
+            { id: "graph", label: <><Workflow size={14} /> Graph</> },
+          ]}
+          value={shownAs}
+          onChange={show}
+        />
         <span className="muted small">
           Audio system: <b>{view.status.host || "…"}</b>
           {view.status.open_devices.length > 0 && ` · ${view.status.open_devices.length} device${view.status.open_devices.length === 1 ? "" : "s"} in use`}
@@ -79,32 +109,35 @@ export default function Audio() {
           </button>
         </div>
       </div>
-      <div className="audio-strips">
-        {buses.shown.map((n) => (
-          <BusStrip
-            key={n}
-            number={n}
-            view={view}
-            devices={devices}
-            onChange={setData}
-            onSettings={() => setEditing(n)}
-            onRemove={() => void removeBus(n)}
-          />
-        ))}
-        {buses.shown.length < MAX_BUSES && (
-          <button
-            className="bus-add"
-            onClick={() => {
-              const n = buses.add();
-              if (n !== null) setEditing(n);
-            }}
-            title={`Add a bus (up to ${MAX_BUSES})`}
-          >
-            <Plus size={18} />
-            Add bus
-          </button>
-        )}
-      </div>
+      {shownAs === "graph" && <BusGraph view={view} devices={devices} buses={buses.shown} onOpen={setEditing} />}
+      {shownAs === "strips" && (
+        <div className="audio-strips">
+          {buses.shown.map((n) => (
+            <BusStrip
+              key={n}
+              number={n}
+              view={view}
+              devices={devices}
+              onChange={setData}
+              onSettings={() => setEditing(n)}
+              onRemove={() => void removeBus(n)}
+            />
+          ))}
+          {buses.shown.length < MAX_BUSES && (
+            <button
+              className="bus-add"
+              onClick={() => {
+                const n = buses.add();
+                if (n !== null) setEditing(n);
+              }}
+              title={`Add a bus (up to ${MAX_BUSES})`}
+            >
+              <Plus size={18} />
+              Add bus
+            </button>
+          )}
+        </div>
+      )}
       {editing !== null && <BusSettings number={editing} view={view} onChange={setData} onClose={() => setEditing(null)} />}
     </section>
   );

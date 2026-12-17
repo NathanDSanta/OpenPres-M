@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { onAssetChange } from "@/lib/scene/assets";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { mediaIndexVersion, onAssetChange, subscribeMediaIndex } from "@/lib/scene/assets";
 import type { Motion } from "@/lib/scene/draw";
 
 /** Clocks and timers show seconds: ten pictures a second is plenty (instead of 60). */
@@ -19,6 +19,9 @@ export function useCanvasPainter(
   deps: unknown[],
 ) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // Whether a media id is a video is only known once the media list is in: drawn before
+  // that (an output window that just opened), a video would stay on its first frame.
+  useSyncExternalStore(subscribeMediaIndex, mediaIndexVersion);
   const paintRef = useRef(paint);
   paintRef.current = paint;
 

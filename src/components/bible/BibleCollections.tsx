@@ -173,7 +173,7 @@ export function BibleHistoryPanel({ onOpen }: { onOpen: (r: BibleReference) => v
                 >
                   <div className="bible-item-main">
                     <strong>
-                      {live && <span className="badge-live" />}
+                      <span className={`badge-live${live ? "" : " off"}`} />
                       {e.label}
                     </strong>
                     <StartEnd from={e.from_label} to={e.to_label} single={single} />
