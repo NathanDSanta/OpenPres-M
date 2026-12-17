@@ -58,6 +58,7 @@ import {
 import { LIBRARY_TOPICS, LIST_GAP_MS, SHOW_TOPICS } from "@/api/events";
 import MacrosWidget from "./MacrosWidget";
 import SceneCanvas from "@/components/canvas/SceneCanvas";
+import MonitorTiles from "@/components/canvas/MonitorTiles";
 import BibleWidget from "./BibleWidget";
 import { Toggle } from "@/components/ui/Toggle";
 import { useManager } from "@/state/Manager";
@@ -447,7 +448,15 @@ function PreviewWidget({ config, setConfig }: WidgetProps) {
   const { scene, offset } = useScene(id);
   return (
     <div className="wg-preview">
-      <div className="wg-preview-canvas">{scene ? <SceneCanvas scene={scene} offset={offset} /> : <span className="muted small">No screen</span>}</div>
+      <div className="wg-preview-canvas">
+        {scene?.screen.kind === "monitor" ? (
+          <MonitorTiles small ids={scene.screen.monitor_screens ?? []} empty={<span className="monitor-empty">No screens chosen</span>} />
+        ) : scene ? (
+          <SceneCanvas scene={scene} offset={offset} />
+        ) : (
+          <span className="muted small">No screen</span>
+        )}
+      </div>
       <div className="wg-preview-bar">
         <Select small value={id ?? ""} placeholder="Choose a screen" options={(screens ?? []).map((s) => ({ value: s.id, label: s.name }))} onChange={(screenId) => setConfig({ screenId })} />
       </div>
