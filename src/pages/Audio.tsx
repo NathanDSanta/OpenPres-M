@@ -8,9 +8,9 @@ import { notifyError, useDialogs } from "@/state/Dialogs";
 import "@/styles/Audio.css";
 
 /**
- * The mixer: up to 16 stereo buses, added and removed as needed. Each bus takes one input
- * device (plus any media player routed to it) and plays on one output device; the settings
- * button picks both.
+ * The mixer: up to 16 stereo buses, added and removed as needed. Each bus mixes its input
+ * devices (plus any media player routed to it) and plays on its output devices; the settings
+ * button picks them.
  */
 export default function Audio() {
   const { data: view, setData } = useLive(() => audioApi.get());
@@ -31,7 +31,7 @@ export default function Audio() {
       });
       if (!ok) return;
       try {
-        setData(await audioApi.updateBus(n, defaultBus(n)));
+        setData(await audioApi.updateBus(n, defaultBus(n, view)));
         markChanged();
       } catch (err) {
         notifyError(err);

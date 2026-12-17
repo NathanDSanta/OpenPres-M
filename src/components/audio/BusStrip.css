@@ -3,7 +3,8 @@
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  width: 128px;
+  /* Wider with each output: every output has its own fader. */
+  width: max(128px, calc(46px + var(--outs, 1) * 50px));
   min-width: 128px;
   min-height: 0;
   padding: 10px 10px 12px;
@@ -47,45 +48,104 @@
   white-space: nowrap;
 }
 
-.bus-io {
+.bus-inputs {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  font-size: 10.5px;
+  gap: 4px;
 }
 
-.bus-io span {
+.bus-input {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bus-input > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+.bus-input > span em,
+.bus-input > span small {
   overflow: hidden;
-  color: var(--text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.bus-io svg {
-  flex-shrink: 0;
+.bus-input > span em {
+  font-style: normal;
 }
 
-.bus-io span.none {
-  color: var(--text-faint);
+.bus-input > span small {
+  color: var(--text-muted);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
 }
 
-.bus-io span.error {
+.bus-strip:not(.compact) .bus-input .knob-label {
+  display: none;
+}
+
+.bus-input.error > span,
+.bus-output.error > span {
   color: #ff9aa6;
 }
 
-.bus-gain {
+.bus-none {
+  color: var(--text-faint);
+  font-size: 10.5px;
+}
+
+.bus-no-output {
+  align-self: center;
+  writing-mode: vertical-rl;
+}
+
+.bus-output {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 46px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.bus-output > span {
+  display: -webkit-box;
+  width: 100%;
+  height: 2.4em;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 9.5px;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.bus-output .fader.vertical {
+  flex: 1;
+  min-height: 0;
+}
+
+.bus-output .fader-value {
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .bus-fader-area {
   display: flex;
   flex: 1;
   justify-content: center;
-  gap: 10px;
+  gap: 4px;
   min-height: 90px;
 }
 
@@ -110,8 +170,8 @@
   height: 100%;
 }
 
-.bus-fader-area .fader.vertical {
-  height: 100%;
+.bus-fader-area .meter {
+  margin-right: 4px;
 }
 
 .bus-fader-area .fader.vertical .fader-value {
@@ -137,6 +197,39 @@
   padding: 0;
   background: transparent;
   border: 0;
+}
+
+/* In a widget: smaller knobs, one line per input; with several outputs, each fader shows
+   its device instead of its level. */
+.bus-strip.compact .bus-inputs {
+  gap: 2px;
+}
+
+.bus-strip.compact .bus-input {
+  gap: 4px;
+}
+
+.bus-strip.compact .bus-input .knob-label {
+  display: none;
+}
+
+.bus-strip.compact .bus-input > span em {
+  font-size: 10px;
+}
+
+.bus-strip.compact .bus-output {
+  flex: 1;
+  width: auto;
+  max-width: 44px;
+}
+
+.bus-strip.compact .bus-output > span {
+  height: auto;
+  -webkit-line-clamp: 1;
+}
+
+.bus-strip.compact.several-outputs .bus-output .fader-value {
+  display: none;
 }
 
 /* settings dialog */
@@ -166,13 +259,80 @@
   border-radius: var(--radius-lg);
 }
 
-.bus-side {
+.bus-tap {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
 }
 
-.bus-side .section-title span {
+.bus-tap-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.bus-tap-head .input {
+  flex: 1;
+}
+
+.bus-tap-head strong {
+  flex: 1;
+  font-size: 12.5px;
+}
+
+.bus-tap-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.bus-tap-fields .field {
+  min-width: 0;
+}
+
+.bus-tap-head .knob {
+  flex-direction: row;
+  gap: 6px;
+}
+
+.bus-tap-head .knob-label {
+  min-width: 54px;
+}
+
+.bus-tap-volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bus-tap-volume .fader {
+  flex: 1;
+}
+
+.bus-tap .meter.horizontal,
+.bus-settings-level .meter.horizontal {
+  flex: 1;
+}
+
+.bus-device-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bus-device-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.bus-add-tap {
+  align-self: flex-start;
+}
+
+.bus-settings-col .section-title span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -184,14 +344,6 @@
   gap: 16px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
-}
-
-.bus-settings-meter {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
 }
 
 /* The settings dialog only needs the height of its content. */
