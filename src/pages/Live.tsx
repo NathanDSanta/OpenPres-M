@@ -19,6 +19,18 @@ const SIZES: [number, number][] = [
   [854, 480],
 ];
 
+/** The least YouTube asks for (kbps, H.264) at a size and frame rate, as the server uses it. */
+function youtubeMinimum(width: number, height: number, fps: number): number {
+  const lines = Math.min(width, height);
+  const fast = fps > 30;
+  if (lines >= 2160) return fast ? 14000 : 11000;
+  if (lines >= 1440) return fast ? 8000 : 7000;
+  if (lines >= 1080) return fast ? 6000 : 5000;
+  return lines >= 720 ? 3000 : 400;
+}
+
+const sendsToYoutube = (s: StreamSettings) => s.send_rtmp && s.rtmp_url.toLowerCase().includes(".youtube.com");
+
 /**
  * What viewers get: the broadcast in YouTube's own player (from the link in the settings,
  * read like any viewer; a few seconds late) or the local output. The player is embedded
@@ -165,6 +177,13 @@ export default function Live() {
 
   if (!draft) return <section className="page live-page" />;
   const set = (patch: Partial<StreamSettings>) => setDraft({ ...draft, ...patch });
+  /** A new size or frame rate: the bitrate goes up to YouTube's minimum for it if lower. */
+  const setFormat = (patch: Pick<Partial<StreamSettings>, "width" | "height" | "fps">) => {
+    const next = { ...draft, ...patch };
+    const least = youtubeMinimum(next.width, next.height, next.fps);
+    setDraft(sendsToYoutube(next) && next.video_kbps < least ? { ...next, video_kbps: least } : next);
+  };
+  const youtubeLeast = sendsToYoutube(draft) ? youtubeMinimum(draft.width, draft.height, draft.fps) : null;
 
   const toggle = async () => {
     setBusy(true);
@@ -232,21 +251,22 @@ export default function Live() {
                     options={SIZES.map(([w, h]) => ({ value: `${w}x${h}`, label: `${h}p (${w} × ${h})` }))}
                     onChange={(v) => {
                       const [width, height] = v.split("x").map(Number);
-                      set({ width, height });
+                      setFormat({ width, height });
                     }}
                   />
                 </div>
                 <div className="field">
                   <label>Frame rate</label>
-                  <Select value={String(draft.fps)} disabled={running} options={[24, 25, 30, 50, 60].map((f) => ({ value: String(f), label: `${f} fps` }))} onChange={(v) => set({ fps: Number(v) })} />
+                  <Select value={String(draft.fps)} disabled={running} options={[24, 25, 30, 50, 60].map((f) => ({ value: String(f), label: `${f} fps` }))} onChange={(v) => setFormat({ fps: Number(v) })} />
                 </div>
               </div>
               <div className="field-row">
                 <div className="field">
                   <label>Video bitrate (kbps)</label>
                   <input className="input" type="number" disabled={running} value={draft.video_kbps} onChange={(e) => set({ video_kbps: Number(e.target.value) })} />
-                  <span className="muted small">
-                    Sent at this constant rate. If YouTube says the bitrate is lower than recommended, use its number here (e.g. 6800 for 1080p).
+                  <span className={`small ${youtubeLeast && draft.video_kbps < youtubeLeast ? "live-warning" : "muted"}`}>
+                    Sent at this constant rate.
+                    {youtubeLeast ? ` YouTube asks for at least ${youtubeLeast} kbps at ${Math.min(draft.width, draft.height)}p ${draft.fps} fps.` : ""}
                   </span>
                 </div>
                 <div className="field">
