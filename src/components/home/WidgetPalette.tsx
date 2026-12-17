@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import Modal from "@/components/ui/Modal";
-import { GAP, spanPx } from "./grid";
+import { GAP, HEADLESS_BELOW, bodySize, spanPx } from "./grid";
 import type { WidgetDef } from "./widgets";
 
 /** The kinds of widgets, in the order the list shows them. */
@@ -108,23 +108,24 @@ function WidgetPreview({ def, cell }: { def: WidgetDef; cell: { w: number; h: nu
   // True size, a little bigger for small widgets, smaller for big ones.
   const scale = Math.min(1.5, PREVIEW_W / width, PREVIEW_H / height);
   const Icon = def.icon;
+  const head = !def.bare && height >= HEADLESS_BELOW;
   return (
     <div className="home-palette-preview">
       <div className="home-palette-stage" style={{ height: PREVIEW_H + 2 * GAP }}>
         <div style={{ width: width * scale, height: height * scale }}>
           <article
             key={def.type}
-            className={`home-widget home-palette-widget${def.bare ? " bare" : ""}`}
+            className={`home-widget home-palette-widget${def.bare ? " bare" : ""}${head ? "" : " headless"}`}
             style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }}
             aria-hidden
           >
-            {!def.bare && (
+            {head && (
               <header className="home-widget-head">
                 <Icon size={13} />
                 <span>{def.title}</span>
               </header>
             )}
-            <div className="home-widget-body">{def.render({ config: {}, setConfig: () => undefined, w, h, cell: cell.w })}</div>
+            <div className="home-widget-body">{def.render({ config: {}, setConfig: () => undefined, w, h, cell: cell.w, ...bodySize(width, height, head, def.bare) })}</div>
             <div className="home-widget-shield" />
           </article>
         </div>

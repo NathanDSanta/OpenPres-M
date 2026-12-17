@@ -19,7 +19,7 @@ type Chapter = { book: string; chapter: number };
  * Typing a reference opens its chapter; Enter shows it. The list follows what's on screen, a
  * double-click shows a verse, and previous / next / clear are next to the box.
  */
-export default function BibleWidget({ h }: WidgetProps) {
+export default function BibleWidget({ width, height }: WidgetProps) {
   const { data: live } = useLive(() => bibleApi.live(), [], SHOW_TOPICS);
   const { data: view } = useLive(() => bibleApi.list(), [], ["bibles"]);
   const [query, setQuery] = useState("");
@@ -81,11 +81,14 @@ export default function BibleWidget({ h }: WidgetProps) {
   };
   const showSelected = () => opened && selected && show({ book: opened.book, chapter: opened.chapter, verse_start: selected.start, verse_end: selected.end });
 
+  // The chapter's verses when there's room; narrow, the buttons go under the reference box.
+  const verses = height >= 120;
+  const narrow = width < 180;
   const liveHere = !!liveRef && !!opened && liveRef.book === opened.book && liveRef.chapter === opened.chapter;
   const heading = text ? `${text.name} ${text.chapter}` : null;
 
   return (
-    <div className="wg-column wg-bible2">
+    <div className={`wg-column wg-bible2${narrow ? " narrow" : ""}`}>
       <div className="wg-bible2-bar">
         <label className="wg-search wg-bible2-search" title="Type a reference: Enter shows it">
           <BookOpen size={12} />
@@ -109,7 +112,7 @@ export default function BibleWidget({ h }: WidgetProps) {
           <Eraser size={14} />
         </button>
       </div>
-      <div className="wg-bible2-head">
+      {(verses || !narrow) && <div className="wg-bible2-head">
         {live ? (
           <span className="wg-bible-live" title={live.label}>
             <span className="wg-live-dot" /> {live.label}
@@ -117,9 +120,9 @@ export default function BibleWidget({ h }: WidgetProps) {
         ) : (
           <span className="muted small">Nothing on the Bible layer.</span>
         )}
-        {h > 1 && heading && <span className="wg-bible2-chapter">{heading}</span>}
-      </div>
-      {h > 1 && (
+        {verses && !narrow && heading && <span className="wg-bible2-chapter">{heading}</span>}
+      </div>}
+      {verses && (
         <>
           <div className="wg-bible2-verses" ref={list}>
             {!opened && <div className="wg-empty muted small">Type a reference to open its chapter.</div>}

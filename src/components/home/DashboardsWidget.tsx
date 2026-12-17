@@ -1,13 +1,13 @@
 import { dashboardIcon, useDashboardPresets } from "./dashboardPresets";
 
 /** A grid of this mode's dashboards; click one to switch to it. */
-export default function DashboardsWidget({ w, h, cell }: { w: number; h: number; cell: number }) {
+export default function DashboardsWidget({ width, height }: { width: number; height: number }) {
   const { value, switchTo } = useDashboardPresets();
   const presets = value?.presets ?? [];
   if (presets.length < 2) return <div className="wg-empty muted small">One dashboard so far: add more with + in Edit layout.</div>;
   // As square as the widget allows; names only when each tile has room.
-  const area = w * h * cell * cell;
-  const cols = Math.max(1, Math.ceil(Math.sqrt((presets.length * w * cell) / (h * cell))));
+  const area = width * height;
+  const cols = Math.max(1, Math.ceil(Math.sqrt((presets.length * width) / Math.max(1, height))));
   const labels = area / presets.length >= 90 * 60;
   return (
     <div className={`wg-dashboards${labels ? " labels" : ""}`} style={{ gridTemplateColumns: `repeat(${Math.min(cols, presets.length)}, minmax(0, 1fr))` }}>

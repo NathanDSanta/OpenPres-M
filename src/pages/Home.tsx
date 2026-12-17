@@ -5,9 +5,9 @@ import { DASHBOARD_ICONS, DashboardPresetsContext, dashboardIcon, loadPresets, s
 import { serverApi } from "@/api/serverApi";
 import Modal from "@/components/ui/Modal";
 import { Toggle } from "@/components/ui/Toggle";
-import { WIDGETS, widgetDef, type WidgetDef } from "@/components/home/widgets";
+import { WIDGETS, widgetDef } from "@/components/home/widgets";
 import WidgetPalette from "@/components/home/WidgetPalette";
-import { GAP, MAX_SPAN, cellSize, findSpot, fits, isFree, overlaps, placeOver, shownWidgets, spanPx, upgrade, type Rect, type WidgetInstance, type Workspace } from "@/components/home/grid";
+import { GAP, HEADLESS_BELOW, bodySize, cellSize, findSpot, fits, isFree, overlaps, placeOver, shownWidgets, spanPx, upgrade, type Rect, type WidgetInstance, type Workspace } from "@/components/home/grid";
 import { useAutosave } from "@/hooks/useAutosave";
 import { contextEntries } from "@/components/global/ContextMenu";
 import { newId } from "@/lib/scene/defaults";
@@ -72,13 +72,6 @@ async function serverDashboard(mode: Mode): Promise<Workspace> {
  * A widget put in another's place: that place, shrunk to the widget's largest size if it's
  * bigger; false if it's smaller than the widget can be.
  */
-function sized(place: Rect, def?: WidgetDef): [Rect, boolean] {
-  const [minW, minH] = def?.min ?? [1, 1];
-  const [maxW, maxH] = def?.max ?? [place.w, place.h];
-  const r = { x: place.x, y: place.y, w: Math.min(place.w, maxW), h: Math.min(place.h, maxH) };
-  return [r, r.w >= minW && r.h >= minH];
-}
-
 interface DragState {
   id: string;
   mode: "move" | "resize";
@@ -259,9 +252,6 @@ export default function Home() {
     const dx = Math.round((e.clientX - drag.startX) / stepX);
     const dy = Math.round((e.clientY - drag.startY) / stepY);
     const s = drag.start;
-    const def = widgetDef(workspace.widgets.find((x) => x.id === drag.id)?.type ?? "");
-    const [minW, minH] = def?.min ?? [1, 1];
-    const [maxW, maxH] = def?.max ?? [MAX_SPAN, MAX_SPAN];
     // Over another widget, they swap places and sizes (like icons on a phone).
     const box = e.currentTarget.getBoundingClientRect();
     const at = { x: Math.floor((e.clientX - box.left) / stepX), y: Math.floor((e.clientY - box.top) / stepY), w: 1, h: 1 };
@@ -270,16 +260,15 @@ export default function Home() {
     let valid: boolean;
     let swap: DragState["swap"];
     if (under) {
-      const [t, okT] = sized(under, def);
-      const [o, okO] = sized(s, widgetDef(under.type));
-      target = t;
-      swap = { id: under.id, rect: o };
-      valid = okT && okO;
+      target = { x: under.x, y: under.y, w: under.w, h: under.h };
+      swap = { id: under.id, rect: { x: s.x, y: s.y, w: s.w, h: s.h } };
+      valid = true;
     } else {
+      // Any size that fits the grid: each widget lays itself out for the room it gets.
       target =
         drag.mode === "move"
           ? { ...s, x: s.x + dx, y: s.y + dy }
-          : { ...s, w: Math.max(minW, Math.min(maxW, s.w + dx)), h: Math.max(minH, Math.min(maxH, s.h + dy)) };
+          : { ...s, w: Math.max(1, Math.min(cols - s.x, s.w + dx)), h: Math.max(1, Math.min(rows - s.y, s.h + dy)) };
       valid = fits(target, cols, rows) && isFree(target, visible, drag.id);
     }
     const same = (a?: Rect, b?: Rect) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
@@ -458,9 +447,10 @@ export default function Home() {
           {visible.map((widget) => {
             const def = widgetDef(widget.type);
             const Icon = def?.icon;
-            // Layouts saved before a widget got a size limit draw it within the limit.
-            const shown = { ...widget, w: Math.min(widget.w, def?.max?.[0] ?? widget.w), h: Math.min(widget.h, def?.max?.[1] ?? widget.h) };
-            const props = { config: widget.config, setConfig: (p: Record<string, unknown>) => setConfig(widget.id, p), w: shown.w, h: shown.h, cell };
+            const box = pos(widget);
+            // Short widgets drop the title bar (it's back while editing, for the tools).
+            const head = editing || (!def?.bare && box.height >= HEADLESS_BELOW);
+            const props = { config: widget.config, setConfig: (p: Record<string, unknown>) => setConfig(widget.id, p), w: widget.w, h: widget.h, cell, ...bodySize(box.width, box.height, head, def?.bare) };
             return (
               <article
                 key={widget.id}
@@ -477,11 +467,12 @@ export default function Home() {
                     { key: "w-remove", label: "Remove this widget", icon: <Trash2 size={13} />, danger: true, onSelect: () => setWidgets(workspace.widgets.filter((x) => x.id !== widget.id)) },
                   ])
                 }
-                className={`home-widget${drag?.id === widget.id ? " dragging" : ""}${drag?.swap?.id === widget.id ? " swapping" : ""}${def?.bare ? " bare" : ""}`}
-                style={pos(shown)}
+                className={`home-widget${drag?.id === widget.id ? " dragging" : ""}${drag?.swap?.id === widget.id ? " swapping" : ""}${def?.bare ? " bare" : ""}${head ? "" : " headless"}`}
+                aria-label={def?.title}
+                style={box}
                 onPointerDown={(e) => editing && onPointerDown(e, widget, "move")}
               >
-                {(!def?.bare || editing) && (
+                {head && (
                   <header className="home-widget-head">
                     {Icon && <Icon size={13} />}
                     <span>{def?.title ?? widget.type}</span>
@@ -521,7 +512,7 @@ export default function Home() {
             </button>
           }
         >
-          {settingsDef.settings({ config: settingsWidget.config, setConfig: (p) => setConfig(settingsWidget.id, p), w: settingsWidget.w, h: settingsWidget.h, cell })}
+          {settingsDef.settings({ config: settingsWidget.config, setConfig: (p) => setConfig(settingsWidget.id, p), w: settingsWidget.w, h: settingsWidget.h, cell, width: 0, height: 0 })}
         </Modal>
       )}
       {presetDialog && (
