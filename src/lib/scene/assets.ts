@@ -62,11 +62,24 @@ function notify(camera = false) {
 const mediaIndex = new Map<string, MediaItem>();
 let durationReporter: ((id: string, ms: number, w: number, h: number) => void) | null = null;
 
+let indexVersion = 0;
+const indexListeners = new Set<Listener>();
+
 export function setMediaIndex(items: MediaItem[]) {
   mediaIndex.clear();
   for (const item of items) mediaIndex.set(item.id, item);
+  indexVersion++;
+  indexListeners.forEach((l) => l());
   notify();
 }
+
+/** For canvases: which ids are videos decides whether they keep redrawing. */
+export function subscribeMediaIndex(listener: Listener): () => void {
+  indexListeners.add(listener);
+  return () => indexListeners.delete(listener);
+}
+
+export const mediaIndexVersion = () => indexVersion;
 
 export function mediaKind(id: string): MediaKind | null {
   return mediaIndex.get(id)?.kind ?? null;

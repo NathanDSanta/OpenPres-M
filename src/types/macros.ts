@@ -43,6 +43,8 @@ export interface Macro {
   color: string;
   steps: MacroStep[];
   triggers: MacroTrigger[];
+  /** Off: never starts by itself, but can still be run (servers that say `can_disable`). */
+  enabled?: boolean;
 }
 
 export interface MacrosFile {
@@ -66,4 +68,6 @@ export interface MacrosStatus {
   recent: MacroRun[];
   /** Presentation triggers can name a library and the first or last slide (older servers: absent). */
   slide_triggers?: boolean;
+  /** Macros can be switched off (older servers: absent). */
+  can_disable?: boolean;
 }

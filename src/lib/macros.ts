@@ -3,6 +3,12 @@ import {
   Bell,
   BookOpen,
   Camera,
+  ChevronLeft,
+  ChevronRight,
+  Eraser,
+  Images,
+  Sticker,
+  VolumeX,
   Church,
   Clapperboard,
   Coffee,
@@ -93,6 +99,42 @@ export const MACRO_ICONS: Record<string, LucideIcon> = {
 };
 
 export const macroIcon = (name: string): LucideIcon => MACRO_ICONS[name] ?? Zap;
+
+/** How each kind of step looks: an icon and a colour, so a macro reads at a glance. */
+export function stepLook(step: Pick<MacroStep, "type"> & Partial<MacroStep>): { icon: LucideIcon; color: string } {
+  const s = step as MacroStep;
+  switch (s.type) {
+    case "present":
+      return { icon: Presentation, color: "#5B8DEF" };
+    case "next":
+      return { icon: ChevronRight, color: "#5B8DEF" };
+    case "previous":
+      return { icon: ChevronLeft, color: "#5B8DEF" };
+    case "bible":
+      return { icon: BookOpen, color: "#F5A524" };
+    case "clear":
+    case "clear_group":
+      return { icon: Eraser, color: "#E5484D" };
+    case "prop":
+      return { icon: Sticker, color: "#E879B9" };
+    case "camera":
+      return { icon: Video, color: "#4CC3D9" };
+    case "media_folder":
+      return { icon: s.audio ? Music : Images, color: "#4CC3D9" };
+    case "mute":
+      return { icon: s.muted === false ? Volume2 : VolumeX, color: "#3DD68C" };
+    case "timer":
+      return { icon: Timer, color: "#F59E6B" };
+    case "screen_preset":
+      return { icon: Monitor, color: "#8B9CF7" };
+    case "stream":
+      return { icon: Radio, color: "#FF5C7A" };
+    case "power":
+      return { icon: Power, color: "#A1A1AA" };
+    case "wait":
+      return { icon: Hourglass, color: "#A1A1AA" };
+  }
+}
 
 export const MACRO_COLORS = ["#B49AFF", "#5B8DEF", "#3DD68C", "#F5A524", "#E5484D", "#E879B9", "#4CC3D9", "#A1A1AA"];
 
@@ -271,10 +313,10 @@ export function describeStep(step: MacroStep, data: MacroData): string {
   }
 }
 
-/** "3 steps · 30 minutes before any service". */
-export function macroSummary(m: Macro, data: MacroData): string {
-  const steps = `${m.steps.length} step${m.steps.length === 1 ? "" : "s"}`;
-  return [steps, ...m.triggers.map((t) => describeTrigger(t, data))].join(" · ");
+/** What starts it by itself ("30 minutes before any service"), or how it runs. */
+export function macroStarts(m: Macro, data: MacroData): string {
+  if (m.enabled === false) return "Off · only when it's run";
+  return m.triggers.length ? m.triggers.map((t) => describeTrigger(t, data)).join(" · ") : "When it's run";
 }
 
 /** "Name 2", or the next free number ("Name 3" for a copy of "Name 2"; "Psalm 23" stays a name). */

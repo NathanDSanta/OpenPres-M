@@ -1,5 +1,8 @@
 import { useMemo } from "react";
 import { Eraser } from "lucide-react";
+import { contextEntries } from "@/components/global/ContextMenu";
+import { heading } from "@/components/ui/Menu";
+import { useWidgetMenu } from "./widgetMenu";
 import {
   bibleApi,
   liveApi,
@@ -43,17 +46,24 @@ function useActiveLayers(): Set<ClearLayer> {
 }
 
 /**
- * One tile wide, two columns: the clear groups the admin set up on the left, and every layer
- * on the right, top layer first as they stack on screen. Layers with something on them light up.
+ * Two parts: the clear groups the admin set up, and every layer, top layer first as they stack
+ * on screen. Layers with something on them light up. Side by side in a tall widget, the groups
+ * above the layers in a wide one; a small one keeps only the groups.
  */
-export default function ClearWidget({ h, cell }: { h: number; cell: number }) {
+export default function ClearWidget({ width, height }: { width: number; height: number }) {
   const { data } = useLive(() => liveApi.clearGroups(), [], ["clear-groups"]);
   const active = useActiveLayers();
   const groups = data?.groups ?? [];
-  // Names only fit when each button gets some height.
-  const tall = h * cell >= 300;
+  useWidgetMenu(() => [
+    { key: "cl-lit", label: "Clear every lit layer", icon: <Eraser size={13} />, disabled: !active.size, onSelect: () => run(liveApi.clearLayers([...active])) },
+    ...groups.map((g) => ({ key: `cl-${g.id}`, label: `Clear group: ${g.name}`, icon: <Eraser size={13} color={g.color} />, onSelect: () => run(liveApi.runClearGroup(g.id)) })),
+  ]);
+  const small = width < 130 && height < 130 && groups.length > 0;
+  const wide = !small && width > height * 1.4;
+  // Names only fit when each button gets some room.
+  const tall = wide ? height >= 150 && width >= 360 : height >= 300;
   return (
-    <div className={`wg-clear2${tall ? " tall" : ""}`}>
+    <div className={`wg-clear2${tall ? " tall" : ""}${wide ? " wide" : ""}${small ? " small" : ""}`}>
       <div className="wg-clear2-col groups">
         {groups.map((g) => {
           const live = g.layers.some((l) => active.has(l));
@@ -64,6 +74,12 @@ export default function ClearWidget({ h, cell }: { h: number; cell: number }) {
               style={{ ["--group" as string]: g.color }}
               title={`${g.name}: clears ${g.layers.map(clearLayerLabel).join(", ").toLowerCase()}`}
               onClick={() => run(liveApi.runClearGroup(g.id))}
+              ref={(el) =>
+                contextEntries(el, () => [
+                  heading("group", g.name),
+                  ...g.layers.map((l) => ({ key: l, label: `Clear only ${clearLayerLabel(l).toLowerCase()}`, icon: <Eraser size={13} />, disabled: !active.has(l), onSelect: () => run(liveApi.clearLayers([l])) })),
+                ])
+              }
             >
               <Eraser size={16} />
               <span>{g.name}</span>
@@ -74,7 +90,7 @@ export default function ClearWidget({ h, cell }: { h: number; cell: number }) {
           <span className="wg-clear2-empty">No clear groups</span>
         )}
       </div>
-      <div className="wg-clear2-col layers">
+      {!small && <div className="wg-clear2-col layers">
         {CLEAR_LAYERS.map(({ layer, label, icon: Icon }) => {
           const on = active.has(layer);
           return (
@@ -94,7 +110,7 @@ export default function ClearWidget({ h, cell }: { h: number; cell: number }) {
             </button>
           );
         })}
-      </div>
+      </div>}
     </div>
   );
 }
