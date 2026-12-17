@@ -178,3 +178,10 @@ html.opw-mac .topbar {
 }
 
 
+
+/* As wide live as off, so the buttons beside it stay put while the time counts. */
+.topbar-stream {
+  justify-content: center;
+  min-width: 128px;
+  font-variant-numeric: tabular-nums;
+}

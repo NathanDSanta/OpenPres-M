@@ -331,7 +331,7 @@ function SongRows({ items, liveIds, playlist }: { items: SongItem[]; liveIds: st
               {sung && <Check size={11} strokeWidth={3} />}
             </span>
           )}
-          {liveIds.includes(p.id) && <span className="wg-live-dot" />}
+          <span className={`wg-live-dot${liveIds.includes(p.id) ? "" : " off"}`} />
           <span className="grow">{p.title}</span>
           {p.hint && <span className="muted small">{p.hint}</span>}
         </button>
@@ -479,7 +479,7 @@ function VideoInputWidget({ h }: WidgetProps) {
             >
               {missing ? <VideoOff size={14} /> : <Video size={14} />}
               <span className="grow">{input.name}</span>
-              {on && <span className="badge-live" />}
+              <span className={`badge-live${on ? "" : " off"}`} />
             </button>
           );
         })}
