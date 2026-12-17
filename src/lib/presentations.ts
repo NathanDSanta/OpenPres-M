@@ -64,6 +64,15 @@ export async function moveInPlaylist(playlistId: string, from: number, to: numbe
   markChanged();
 }
 
+/** Takes the song at `at` out of a playlist (its sung mark too, unless it's there again). */
+export async function removeFromPlaylist(playlistId: string, at: number) {
+  const playlist = await playlistApi.get(playlistId);
+  const ids = playlist.presentation_ids.filter((_, i) => i !== at);
+  const sung = playlist.sung?.filter((id) => ids.includes(id));
+  await playlistApi.update(playlistId, { name: playlist.name, presentation_ids: ids, ...(sung ? { sung } : {}) });
+  markChanged();
+}
+
 /** Ticks or unticks a song as sung; no id clears every mark. */
 export async function setSung(playlistId: string, presentationId?: string, sung = true) {
   const playlist = await playlistApi.get(playlistId);

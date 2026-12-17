@@ -1,5 +1,11 @@
 import { useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
+import { Eraser, FilePenLine, Library, ListOrdered } from "lucide-react";
 import { libraryApi, markChanged, presenterApi, useLive } from "@/api";
+import { canOpen } from "@/lib/manager";
+import { useApp } from "@/state/AppContext";
+import { useManager } from "@/state/Manager";
+import { useWidgetMenu } from "./widgetMenu";
 import { SHOW_TOPICS } from "@/api/events";
 import SlideCard from "@/components/slides/SlideCard";
 import Select from "@/components/ui/Select";
@@ -23,6 +29,23 @@ export default function LiveSlidesWidget({ width, height }: WidgetProps) {
   const { theme } = usePresentationTheme(presentation?.id === id ? presentation : null);
   const arrangement = state?.arrangement && state.arrangement !== "default" ? state.arrangement : undefined;
   const { data: slides } = useLive(() => (id ? libraryApi.getSlides(id, arrangement) : Promise.resolve(null)), [id, arrangement], SHOW_TOPICS);
+
+  const { setSongsSelection, setReflowSelection } = useApp();
+  const { mode } = useManager();
+  const navigate = useNavigate();
+  const menuArrangements = [{ value: "default", label: "Default (as written)" }, ...(presentation?.arrangements ?? []).filter((a) => a.name !== "default").map((a) => ({ value: a.name, label: a.name }))];
+  useWidgetMenu(() =>
+    !state || !id
+      ? []
+      : [
+          ...(menuArrangements.length > 1
+            ? [{ key: "ls-arrangement", label: "Arrangement", icon: <ListOrdered size={13} />, children: menuArrangements.map((a) => ({ key: a.value, label: a.label, checked: a.value === state.arrangement, onSelect: () => void switchArrangement(a.value) })) }]
+            : []),
+          ...(canOpen(mode, "/songs") ? [{ key: "ls-songs", label: "Open in Songs", icon: <Library size={13} />, onSelect: () => (setSongsSelection(id), navigate("/songs")) }] : []),
+          ...(canOpen(mode, "/reflow") ? [{ key: "ls-edit", label: "Edit text", icon: <FilePenLine size={13} />, onSelect: () => (setReflowSelection(id), navigate("/reflow")) }] : []),
+          { key: "ls-clear", label: "Clear the slides", icon: <Eraser size={13} />, onSelect: () => run(presenterApi.clear("slides")) },
+        ],
+  );
 
   // Keep the live slide in view.
   const grid = useRef<HTMLDivElement>(null);

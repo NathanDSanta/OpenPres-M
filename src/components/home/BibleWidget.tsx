@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Eraser, MonitorUp } from "lucide-react";
+import { contextEntries } from "@/components/global/ContextMenu";
+import { heading as menuHeading } from "@/components/ui/Menu";
+import { usePageEntry, useWidgetMenu } from "./widgetMenu";
 import { bibleApi, markChanged, useLive } from "@/api";
 import { SHOW_TOPICS } from "@/api/events";
 import { notifyError } from "@/state/Dialogs";
@@ -86,6 +89,15 @@ export default function BibleWidget({ width, height }: WidgetProps) {
   const narrow = width < 180;
   const liveHere = !!liveRef && !!opened && liveRef.book === opened.book && liveRef.chapter === opened.chapter;
   const heading = text ? `${text.name} ${text.chapter}` : null;
+  const page = usePageEntry();
+  const range = selected ? `${heading ?? ""}:${selected.start}${selected.end > selected.start ? `-${selected.end}` : ""}` : "";
+  useWidgetMenu(() => [
+    ...(selected && opened ? [{ key: "bb-show", label: `Show ${range}`, icon: <MonitorUp size={13} />, onSelect: showSelected }] : []),
+    { key: "bb-previous", label: "Previous verse", icon: <ChevronLeft size={13} />, disabled: !live, onSelect: () => run(bibleApi.previous()) },
+    { key: "bb-next", label: "Next verse", icon: <ChevronRight size={13} />, disabled: !live, onSelect: () => run(bibleApi.next()) },
+    { key: "bb-clear", label: "Clear the Bible layer", icon: <Eraser size={13} />, disabled: !live, onSelect: () => run(bibleApi.clear()) },
+    ...page("bb-page", "Bible page", "/bible", <BookOpen size={13} />),
+  ]);
 
   return (
     <div className={`wg-column wg-bible2${narrow ? " narrow" : ""}`}>
@@ -134,6 +146,16 @@ export default function BibleWidget({ width, height }: WidgetProps) {
                 <button
                   key={n}
                   data-verse={n}
+                  ref={(el) =>
+                    contextEntries(el, () => {
+                      if (!isSel) setSelected({ start: n, end: n });
+                      return [
+                        menuHeading("verse", `${heading ?? ""}:${n}`),
+                        { key: "show", label: "Show this verse", icon: <MonitorUp size={13} />, hint: "double-click", onSelect: () => opened && show({ book: opened.book, chapter: opened.chapter, verse_start: n, verse_end: n }) },
+                        ...(isSel && selected && selected.end > selected.start ? [{ key: "show-range", label: `Show ${range}`, icon: <MonitorUp size={13} />, onSelect: showSelected }] : []),
+                      ];
+                    })
+                  }
                   className={`wg-bible2-verse${isLive ? " live" : ""}${isSel ? " selected" : ""}`}
                   onClick={(e) => {
                     if (e.shiftKey && selected) setSelected({ start: Math.min(selected.start, n), end: Math.max(selected.end, n) });
