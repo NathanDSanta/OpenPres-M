@@ -139,7 +139,7 @@ export default function TopBar() {
           </span>
         )}
         {streams && <button
-          className={`btn btn-small ${running ? "btn-live" : ""}`}
+          className={`btn btn-small topbar-stream ${running ? "btn-live" : ""}`}
           onClick={() => void toggleStream()}
           disabled={busy}
           title={running ? "Stop the stream" : "Start the stream (settings on the Stream page)"}

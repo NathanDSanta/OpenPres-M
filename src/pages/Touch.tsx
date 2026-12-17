@@ -211,7 +211,7 @@ function ShowView() {
     <div className="touch-show">
       <div className="touch-show-head">
         <div className="touch-show-title">
-          {isLive && <span className="wg-live-dot" />}
+          <span className={`wg-live-dot${isLive ? "" : " off"}`} />
           <strong>{title || "Nothing selected"}</strong>
         </div>
         {presentation && arrangements.length > 1 && (
@@ -301,7 +301,7 @@ function SongsView({ onOpen }: { onOpen: () => void }) {
         <div style={{ paddingTop: shown.before, paddingBottom: shown.after }}>
           {songs.presentations.slice(shown.first, shown.last).map((p, i) => (
             <div key={p.id} ref={i === 0 ? shown.firstRow : undefined} className={`touch-row${p.id === songs.selectedId ? " active" : ""}`} onClick={() => open(p.id)}>
-              {p.id === liveId && <span className="wg-live-dot" />}
+              <span className={`wg-live-dot${p.id === liveId ? "" : " off"}`} />
               <span className="grow">
                 {p.title}
                 {songs.source?.type !== "library" && p.library_name && <small>{p.library_name}</small>}

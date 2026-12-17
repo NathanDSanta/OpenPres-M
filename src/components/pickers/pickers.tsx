@@ -193,7 +193,7 @@ function DesignPanel({
   return (
     <div ref={panel} className="design-panel" role="listbox" style={{ left: place.left, width: place.width, top: place.top, bottom: place.bottom, maxHeight: place.maxHeight }}>
       <button className={`design-panel-none${value ? "" : " chosen"}`} onClick={() => onPick(null)}>
-        {!value && <Check size={14} />} {noneLabel}
+        <Check size={14} style={value ? { visibility: "hidden" } : undefined} /> {noneLabel}
       </button>
       {!themes && <div className="design-panel-empty muted small">Loading designs…</div>}
       {themes && !themes.length && <div className="design-panel-empty muted small">No themes yet (create them in Themes).</div>}
