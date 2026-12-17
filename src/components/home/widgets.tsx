@@ -2,15 +2,19 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useBuses } from "@/hooks/useBuses";
 import {
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
   Clock3,
+  Copy,
   Eraser,
   Film,
   FilePenLine,
+  FolderInput,
   FolderOpen,
   Image as ImageIcon,
   LayoutDashboard,
@@ -18,6 +22,7 @@ import {
   Library,
   ListPlus,
   ListMusic,
+  ListX,
   Megaphone,
   MonitorCog,
   MonitorPlay,
@@ -25,6 +30,7 @@ import {
   Pause,
   Pencil,
   Play,
+  Plus,
   Presentation,
   Radio,
   RotateCcw,
@@ -33,9 +39,11 @@ import {
   SlidersVertical,
   Square,
   Timer,
+  Trash2,
   Video,
   VideoOff,
   Wallpaper,
+  X,
   Zap,
 } from "lucide-react";
 import {
@@ -61,7 +69,7 @@ import SceneCanvas from "@/components/canvas/SceneCanvas";
 import BibleWidget from "./BibleWidget";
 import { Toggle } from "@/components/ui/Toggle";
 import { useManager } from "@/state/Manager";
-import { can } from "@/lib/manager";
+import { can, canOpen } from "@/lib/manager";
 import ClearWidget from "./ClearWidget";
 import LiveSlidesWidget from "./LiveSlidesWidget";
 import ScreenPresetsWidget from "./ScreenPresetsWidget";
@@ -70,9 +78,11 @@ import DashboardsWidget from "./DashboardsWidget";
 import Transport from "@/components/media/Transport";
 import { BusStrip } from "@/components/audio/BusStrip";
 import Select from "@/components/ui/Select";
-import type { MenuEntry } from "@/components/ui/Menu";
+import { divider, heading, type MenuEntry } from "@/components/ui/Menu";
+import { usePageEntry, useWidgetMenu } from "./widgetMenu";
+import { duplicatePresentation, nextName } from "@/lib/duplicate";
 import { contextEntries } from "@/components/global/ContextMenu";
-import { addToPlaylist, moveInPlaylist, renamePresentation, setSung } from "@/lib/presentations";
+import { addToPlaylist, moveInPlaylist, moveToLibrary, newSong, removeFromPlaylist, renamePresentation, setSung } from "@/lib/presentations";
 import { PLAYLIST_ROW_DRAG, PRESENTATION_DRAG, draggedRow, dropAt } from "@/components/songs/SourceSelector";
 import { useApp } from "@/state/AppContext";
 import { useScene, useNow } from "@/hooks/useScene";
@@ -122,7 +132,13 @@ const wideEnough = (w: number, cell: number, px = 200) => w * cell + (w - 1) * 8
 
 // ---------------- presentation control ----------------
 
-function PresenterWidget({ config, w, h, cell }: WidgetProps) {
+const PRESENTER_TARGETS = [
+  { value: "all", label: "Slides or Bible, and announcements together" },
+  { value: "slides", label: "Slides only" },
+  { value: "announcements", label: "Announcements only" },
+];
+
+function PresenterWidget({ config, setConfig, w, h, cell }: WidgetProps) {
   const target = str(config.target, "all") as PresenterTarget;
   const { data } = useLive(() => presenterApi.getState(), [], SHOW_TOPICS);
   const { data: bible } = useLive(() => bibleApi.live(), [], SHOW_TOPICS);
@@ -139,6 +155,18 @@ function PresenterWidget({ config, w, h, cell }: WidgetProps) {
   );
   const now = main ? slides?.slides[main.slide_index] : undefined;
   const next = main ? slides?.slides[main.slide_index + 1] : undefined;
+  const { setSongsSelection } = useApp();
+  const navigate = useNavigate();
+  const { mode } = useManager();
+  useWidgetMenu(() => [
+    { key: "pr-previous", label: "Previous", icon: <ChevronLeft size={13} />, onSelect: () => run(presenterApi.previous(target)) },
+    { key: "pr-next", label: "Next", icon: <ChevronRight size={13} />, onSelect: () => run(presenterApi.next(target)) },
+    { key: "pr-clear", label: "Clear", icon: <Eraser size={13} />, disabled: !main, onSelect: () => run(presenterApi.clear(target)) },
+    ...(main && canOpen(mode, "/songs")
+      ? [{ key: "pr-songs", label: "Open the live song in Songs", icon: <Library size={13} />, onSelect: () => (setSongsSelection(main.presentation_id), navigate("/songs")) }]
+      : []),
+    { key: "pr-target", label: "Controls", icon: <Presentation size={13} />, children: PRESENTER_TARGETS.map((t) => ({ key: t.value, label: t.label, checked: t.value === target, onSelect: () => setConfig({ target: t.value }) })) },
+  ]);
   return (
     <div className="wg-presenter">
       <div className="wg-presenter-status">
@@ -207,11 +235,7 @@ function PresenterSettings({ config, setConfig }: WidgetProps) {
       <label>Controls</label>
       <Select
         value={str(config.target, "all")}
-        options={[
-          { value: "all", label: "Slides or Bible, and announcements together" },
-          { value: "slides", label: "Slides only" },
-          { value: "announcements", label: "Announcements only" },
-        ]}
+        options={PRESENTER_TARGETS}
         onChange={(target) => setConfig({ target })}
       />
     </div>
@@ -222,7 +246,7 @@ function PresenterSettings({ config, setConfig }: WidgetProps) {
 
 // ---------------- songs ----------------
 
-type SongItem = { id: string; title: string; hint?: string; /** Position in the playlist. */ at?: number };
+type SongItem = { id: string; title: string; hint?: string; /** Position in the playlist. */ at?: number; libraryId?: string | null };
 
 /** What a playlist's rows add: sung marks and dragging to reorder. */
 interface PlaylistRows {
@@ -231,6 +255,8 @@ interface PlaylistRows {
   sung?: string[];
   /** A song or a row dropped to stand before position `to`. */
   onDrop: (e: React.DragEvent, to: number) => void;
+  /** How many songs it has. */
+  length: number;
 }
 
 /** Click selects, double-click presents (from the first slide); right-click for more. */
@@ -242,34 +268,42 @@ function SongRows({ items, liveIds, playlist }: { items: SongItem[]; liveIds: st
   const { prompt } = useDialogs();
   const navigate = useNavigate();
   const present = (id: string) => run(presenterApi.load({ presentation_id: id, index: 0, playlist_id: playlist?.id }));
-  const menuFor = (p: { id: string; title: string }): MenuEntry[] => [
+  const { data: libraries } = useLive(() => (playlist ? Promise.resolve(null) : libraryApi.listLibraries()), [!!playlist], ["libraries"]);
+  const { confirm } = useDialogs();
+  const { mode } = useManager();
+  const open = (path: string, id: string) => {
+    if (path === "/songs") setSongsSelection(id);
+    else setReflowSelection(id);
+    navigate(path);
+  };
+  // A playlist's rows: its order and marks; a library's: the song's file.
+  const menuFor = (p: SongItem, at: number): MenuEntry[] => [
+    heading("song", p.title),
     { key: "present", label: "Present", icon: <Play size={13} />, hint: "double-click", onSelect: () => present(p.id) },
+    ...(playlist
+      ? [
+          ...(playlist.sung
+            ? [{ key: "sung", label: playlist.sung.includes(p.id) ? "Not sung yet" : "Mark as sung", icon: <Check size={13} />, onSelect: () => void setSung(playlist.id, p.id, !playlist.sung?.includes(p.id)).catch(notifyError) }]
+            : []),
+          { key: "up", label: "Move up", icon: <ArrowUp size={13} />, disabled: at === 0, onSelect: () => void moveInPlaylist(playlist.id, at, at - 1).catch(notifyError) },
+          { key: "down", label: "Move down", icon: <ArrowDown size={13} />, disabled: at >= playlist.length - 1, onSelect: () => void moveInPlaylist(playlist.id, at, at + 2).catch(notifyError) },
+          { key: "remove", label: "Remove from the playlist", icon: <ListX size={13} />, danger: true, onSelect: () => void removeFromPlaylist(playlist.id, at).catch(notifyError) },
+          divider("d-song"),
+        ]
+      : []),
     {
       key: "playlist",
-      label: "Add to playlist",
+      label: playlist ? "Add to another playlist" : "Add to playlist",
       icon: <ListPlus size={13} />,
-      children: (playlists ?? []).length
-        ? (playlists ?? []).map((pl) => ({ key: pl.id, label: pl.name, checked: pl.presentation_ids.includes(p.id), onSelect: () => void addToPlaylist(pl.id, p.id).then(markChanged).catch(notifyError) }))
-        : [{ key: "none", label: "No playlists yet", disabled: true }],
+      children: (playlists ?? []).filter((pl) => pl.id !== playlist?.id).length
+        ? (playlists ?? []).filter((pl) => pl.id !== playlist?.id).map((pl) => ({ key: pl.id, label: pl.name, checked: pl.presentation_ids.includes(p.id), onSelect: () => void addToPlaylist(pl.id, p.id).then(markChanged).catch(notifyError) }))
+        : [{ key: "none", label: "No other playlists", disabled: true }],
     },
-    {
-      key: "songs",
-      label: "Open in Songs",
-      icon: <Library size={13} />,
-      onSelect: () => {
-        setSongsSelection(p.id);
-        navigate("/songs");
-      },
-    },
-    {
-      key: "edit",
-      label: "Edit text",
-      icon: <FilePenLine size={13} />,
-      onSelect: () => {
-        setReflowSelection(p.id);
-        navigate("/reflow");
-      },
-    },
+    ...(!playlist && libraries && libraries.length > 1
+      ? [{ key: "library", label: "Move to library", icon: <FolderInput size={13} />, children: libraries.map((l) => ({ key: l.id, label: l.name, checked: l.id === p.libraryId, onSelect: () => void moveToLibrary(p.id, l.id).catch(notifyError) })) }]
+      : []),
+    ...(canOpen(mode, "/songs") ? [{ key: "songs", label: "Open in Songs", icon: <Library size={13} />, onSelect: () => open("/songs", p.id) }] : []),
+    ...(canOpen(mode, "/reflow") ? [{ key: "edit", label: "Edit text", icon: <FilePenLine size={13} />, onSelect: () => open("/reflow", p.id) }] : []),
     {
       key: "rename",
       label: "Rename",
@@ -279,6 +313,21 @@ function SongRows({ items, liveIds, playlist }: { items: SongItem[]; liveIds: st
           if (title?.trim() && title.trim() !== p.title) void renamePresentation(p.id, title).catch(notifyError);
         }),
     },
+    ...(!playlist && p.libraryId
+      ? [
+          { key: "duplicate", label: "Duplicate", icon: <Copy size={13} />, onSelect: () => void duplicatePresentation(p.id, p.libraryId!).then(markChanged, notifyError) },
+          {
+            key: "delete",
+            label: "Delete",
+            icon: <Trash2 size={13} />,
+            danger: true,
+            onSelect: () =>
+              void confirm({ title: `Delete “${p.title}”?`, message: "The presentation file is deleted.", confirmLabel: "Delete", danger: true }).then((ok) => {
+                if (ok) void libraryApi.deletePresentation(p.id).then(markChanged).catch(notifyError);
+              }),
+          },
+        ]
+      : []),
   ];
   return (
     <div className="wg-list" onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}>
@@ -288,7 +337,7 @@ function SongRows({ items, liveIds, playlist }: { items: SongItem[]; liveIds: st
         return (
         <button
           key={p.at ?? p.id}
-          ref={(el) => contextEntries(el, () => (setSelected(p.id), menuFor(p)))}
+          ref={(el) => contextEntries(el, () => (setSelected(p.id), menuFor(p, at)))}
           className={`list-row${p.id === selected ? " active" : ""}${liveIds.includes(p.id) ? " live" : ""}${sung ? " sung" : ""}${over === at ? " drop-before" : over === at + 1 && i === items.length - 1 ? " drop-after" : ""}`}
           draggable
           onDragStart={(e) => {
@@ -361,6 +410,51 @@ function PlaylistWidget({ config, setConfig }: WidgetProps) {
     void (row !== null ? moveInPlaylist(id, row, to) : addToPlaylist(id, presentation, to)).catch(notifyError);
   };
   const sung = data?.playlist.sung;
+  const { prompt, confirm } = useDialogs();
+  const current = playlists?.find((p) => p.id === id);
+  const newPlaylist = () =>
+    void prompt({ title: "New playlist", label: "Name", placeholder: "e.g. Sunday 17 Nov", confirmLabel: "Create" }).then((name) => {
+      if (name?.trim()) void playlistApi.create({ name: name.trim(), presentation_ids: [] }).then((p) => (markChanged(), setConfig({ playlistId: p.id })), notifyError);
+    });
+  useWidgetMenu(() => [
+    ...((playlists ?? []).length > 1
+      ? [{ key: "pl-switch", label: "Show playlist", icon: <ListMusic size={13} />, children: (playlists ?? []).map((p) => ({ key: p.id, label: p.name, checked: p.id === id, onSelect: () => setConfig({ playlistId: p.id }) })) }]
+      : []),
+    { key: "pl-new", label: "New playlist…", icon: <Plus size={13} />, onSelect: newPlaylist },
+    ...(current
+      ? [
+          {
+            key: "pl-rename",
+            label: "Rename playlist…",
+            icon: <Pencil size={13} />,
+            onSelect: () =>
+              void prompt({ title: "Rename playlist", value: current.name, confirmLabel: "Rename" }).then((name) => {
+                if (name?.trim()) void playlistApi.update(current.id, { name: name.trim(), presentation_ids: current.presentation_ids }).then(markChanged).catch(notifyError);
+              }),
+          },
+          {
+            key: "pl-duplicate",
+            label: "Duplicate playlist",
+            icon: <Copy size={13} />,
+            onSelect: () =>
+              void playlistApi
+                .create({ name: nextName(current.name, (playlists ?? []).map((p) => p.name)), presentation_ids: current.presentation_ids })
+                .then((copy) => (markChanged(), setConfig({ playlistId: copy.id })), notifyError),
+          },
+          ...(sung ? [{ key: "pl-unsung", label: "Clear the sung marks", icon: <RotateCcw size={13} />, disabled: !sung.length, onSelect: () => void setSung(current.id).catch(notifyError) }] : []),
+          {
+            key: "pl-delete",
+            label: "Delete playlist…",
+            icon: <Trash2 size={13} />,
+            danger: true,
+            onSelect: () =>
+              void confirm({ title: `Delete “${current.name}”?`, message: "The songs stay in their libraries.", confirmLabel: "Delete", danger: true }).then((ok) => {
+                if (ok) void playlistApi.remove(current.id).then(markChanged).catch(notifyError);
+              }),
+          },
+        ]
+      : []),
+  ]);
   return (
     <div
       className={`wg-column${dropping ? " drop-target" : ""}`}
@@ -385,7 +479,7 @@ function PlaylistWidget({ config, setConfig }: WidgetProps) {
       </div>
       <SongRows
         liveIds={liveIds}
-        playlist={id ? { id, sung, onDrop: drop } : undefined}
+        playlist={id ? { id, sung, onDrop: drop, length: count } : undefined}
         items={(data?.items ?? []).flatMap((i, at) => (i.missing ? [] : [{ id: i.summary.id, title: i.summary.title, at }]))}
       />
     </div>
@@ -401,6 +495,28 @@ function LibraryWidget({ config, setConfig, w, h, cell }: WidgetProps) {
   const results = useMemo(() => search(data ?? [], query, (p) => p.title).slice(0, 200), [data, query]);
   const liveIds = [live?.slides?.presentation_id, live?.announcements?.presentation_id].filter(Boolean) as string[];
   const stacked = !wideEnough(w, cell, 300);
+  const { prompt } = useDialogs();
+  const { setReflowSelection } = useApp();
+  const navigate = useNavigate();
+  // The library shown, or the first one with "All libraries".
+  const target = (libraries ?? []).find((l) => l.id === lib) ?? libraries?.[0];
+  const makeSong = () => {
+    if (!target) return;
+    void prompt({ title: `New song in ${target.name}`, label: "Title", confirmLabel: "Create" }).then((title) => {
+      if (!title?.trim()) return;
+      void newSong(target.id, title.trim()).then((song) => {
+        setReflowSelection(song.id);
+        navigate("/reflow");
+      }, notifyError);
+    });
+  };
+  useWidgetMenu(() => [
+    { key: "lib-new", label: target ? `New song in ${target.name}…` : "New song…", icon: <Plus size={13} />, disabled: !target, onSelect: makeSong },
+    ...((libraries ?? []).length > 1
+      ? [{ key: "lib-switch", label: "Show library", icon: <FolderOpen size={13} />, children: [{ value: "", label: "All libraries" }, ...(libraries ?? []).map((l) => ({ value: l.id, label: l.name }))].map((o) => ({ key: o.value || "all", label: o.label, checked: o.value === lib, onSelect: () => setConfig({ libraryId: o.value }) })) }]
+      : []),
+    ...(query ? [{ key: "lib-clear", label: "Clear the search", icon: <X size={13} />, onSelect: () => setQuery("") }] : []),
+  ]);
   const searchBox = (
     <label className="wg-search">
       <Search size={13} />
@@ -408,7 +524,7 @@ function LibraryWidget({ config, setConfig, w, h, cell }: WidgetProps) {
     </label>
   );
   const librarySelect = <Select small value={lib} options={[{ value: "", label: "All libraries" }, ...(libraries ?? []).map((l) => ({ value: l.id, label: l.name }))]} onChange={(libraryId) => setConfig({ libraryId })} />;
-  const rows = <SongRows liveIds={liveIds} items={results.map((p) => ({ id: p.id, title: p.title, hint: lib ? undefined : p.library_name }))} />;
+  const rows = <SongRows liveIds={liveIds} items={results.map((p) => ({ id: p.id, title: p.title, hint: lib ? undefined : p.library_name, libraryId: p.library_id ?? (lib || null) }))} />;
   // Tall: the library on top, the songs, and the search at the bottom, near the hands.
   if (h >= 4) {
     return (
@@ -430,7 +546,7 @@ function LibraryWidget({ config, setConfig, w, h, cell }: WidgetProps) {
           <Select small value={lib} options={[{ value: "", label: "All libraries" }, ...(libraries ?? []).map((l) => ({ value: l.id, label: l.name }))]} onChange={(libraryId) => setConfig({ libraryId })} />
         </div>
       </div>
-      <SongRows liveIds={liveIds} items={results.map((p) => ({ id: p.id, title: p.title, hint: lib ? undefined : p.library_name }))} />
+      <SongRows liveIds={liveIds} items={results.map((p) => ({ id: p.id, title: p.title, hint: lib ? undefined : p.library_name, libraryId: p.library_id ?? (lib || null) }))} />
     </div>
   );
 }
@@ -445,6 +561,14 @@ function PreviewWidget({ config, setConfig }: WidgetProps) {
   const { data: stream } = useLive(() => (follows ? streamApi.settings() : Promise.resolve(null)), [follows], ["stream"]);
   const id = str(config.screenId) || (follows ? stream?.screen_id : null) || screens?.[0]?.id || null;
   const { scene, offset } = useScene(id);
+  const page = usePageEntry();
+  useWidgetMenu(() => [
+    ...((screens ?? []).length > 1
+      ? [{ key: "pv-screen", label: "Show screen", icon: <MonitorPlay size={13} />, children: (screens ?? []).map((sc) => ({ key: sc.id, label: sc.name, checked: sc.id === id, onSelect: () => setConfig({ screenId: sc.id }) })) }]
+      : []),
+    ...(config.follow === "stream" || !str(config.screenId) ? [] : [{ key: "pv-follow", label: "Follow the stream's screen", icon: <Radio size={13} />, onSelect: () => setConfig({ screenId: "", follow: "stream" }) }]),
+    ...page("pv-screens", "Screens page", "/screens", <MonitorCog size={13} />),
+  ]);
   return (
     <div className="wg-preview">
       <div className="wg-preview-canvas">{scene ? <SceneCanvas scene={scene} offset={offset} /> : <span className="muted small">No screen</span>}</div>
@@ -462,6 +586,11 @@ function VideoInputWidget({ h }: WidgetProps) {
   const { data: live } = useLive(() => liveApi.get(), [], SHOW_TOPICS);
   const current = live?.video_input ?? null;
   const connected = new Set((cams ?? []).map((c) => c.id));
+  const page = usePageEntry();
+  useWidgetMenu(() => [
+    { key: "vi-off", label: "Take the camera off the video layer", icon: <VideoOff size={13} />, disabled: !current, onSelect: () => run(liveApi.setVideoInput(null)) },
+    ...page("vi-media", "Set up video inputs", "/media", <Video size={13} />),
+  ]);
   return (
     <div className="wg-column">
       {current && h > 1 && <img className="wg-camera" src={cameraMjpegUrl(current, { w: 640, fps: 15 })} alt="Live camera" />}
@@ -503,8 +632,24 @@ const busesPatch = (buses: number[]) => ({ buses, bus: buses[0] });
 function BusWidget({ config, setConfig }: WidgetProps) {
   const { data: view, setData } = useLive(() => audioApi.get(), [], ["audio", "devices"]);
   const buses = useBuses(view);
-  if (!view) return null;
   const list = widgetBuses(config);
+  const page = usePageEntry();
+  useWidgetMenu(() => [
+    {
+      key: "bus-shown",
+      label: "Buses shown",
+      icon: <SlidersVertical size={13} />,
+      children: [...new Set([...buses.shown, ...list])].sort((a, b) => a - b).map((n) => ({
+        key: String(n),
+        label: `${n}. ${view?.config.buses[n - 1]?.name ?? `Bus ${n}`}`,
+        checked: list.includes(n),
+        disabled: list.length === 1 && list.includes(n),
+        onSelect: () => setConfig(busesPatch(list.includes(n) ? list.filter((x) => x !== n) : [...list, n].sort((a, b) => a - b))),
+      })),
+    },
+    ...page("bus-audio", "Audio page", "/audio", <SlidersVertical size={13} />),
+  ]);
+  if (!view) return null;
   return (
     <div className="wg-buses">
       {list.map((number, i) => (
@@ -563,6 +708,26 @@ function useServerOffset() {
 function MediaWidget({ config, setConfig, h }: WidgetProps) {
   const slot = str(config.slot, "audio") as PlayerSlot;
   const { player, offset } = useServerOffset();
+  const playing = player?.[slot];
+  useWidgetMenu(() => [
+    ...(playing
+      ? [
+          { key: "mp-toggle", label: playing.playing ? "Pause" : "Play", icon: playing.playing ? <Pause size={13} /> : <Play size={13} />, onSelect: () => run(mediaApi.toggle(slot)) },
+          { key: "mp-previous", label: "Previous", icon: <ChevronLeft size={13} />, onSelect: () => run(mediaApi.previous(slot)) },
+          { key: "mp-next", label: "Next", icon: <ChevronRight size={13} />, onSelect: () => run(mediaApi.next(slot)) },
+          { key: "mp-clear", label: "Clear", icon: <Eraser size={13} />, onSelect: () => run(mediaApi.clear(slot)) },
+        ]
+      : []),
+    {
+      key: "mp-slot",
+      label: "Player",
+      icon: <Clapperboard size={13} />,
+      children: [
+        { key: "visual", label: "Media", checked: slot === "visual", onSelect: () => setConfig({ slot: "visual" }) },
+        { key: "audio", label: "Audio", checked: slot === "audio", onSelect: () => setConfig({ slot: "audio" }) },
+      ],
+    },
+  ]);
   return (
     <div className="wg-column">
       <div className="btn-group wg-tabs">
@@ -585,6 +750,13 @@ function MediaFolderWidget({ config, setConfig }: WidgetProps) {
   const [selected, setSelected] = useState<number | null>(null);
   const folder = folders?.find((p) => p.id === config.playlistId) ?? folders?.[0];
   const names = new Map((items ?? []).map((m) => [m.id, m.name]));
+  const page = usePageEntry();
+  useWidgetMenu(() => [
+    ...((folders ?? []).length > 1
+      ? [{ key: "mf-folder", label: "Show folder", icon: <FolderOpen size={13} />, children: (folders ?? []).map((f) => ({ key: f.id, label: f.name, checked: f.id === folder?.id, onSelect: () => setConfig({ playlistId: f.id }) })) }]
+      : []),
+    ...page("mf-media", "Media page", "/media", <ImageIcon size={13} />),
+  ]);
   if (!folder) return <div className="wg-empty muted small">Import media first.</div>;
   const slot: PlayerSlot = folder.kind === "audio" ? "audio" : "visual";
   const Icon = folder.kind === "audio" ? Music2 : folder.kind === "video" ? Film : ImageIcon;
@@ -604,6 +776,17 @@ function MediaFolderWidget({ config, setConfig }: WidgetProps) {
               key={`${id}-${i}`}
               className={`list-row${selected === i ? " active" : ""}${playing ? " live" : ""}`}
               onClick={() => setSelected(i)}
+              ref={(el) =>
+                contextEntries(el, () => (
+                  setSelected(i),
+                  [
+                    heading("item", names.get(id) ?? "Missing"),
+                    playing
+                      ? { key: "pause", label: player?.[slot]?.playing ? "Pause" : "Play", icon: <Pause size={13} />, onSelect: () => run(mediaApi.toggle(slot)) }
+                      : { key: "play", label: "Play", icon: <Play size={13} />, hint: "double-click", onSelect: () => run(mediaApi.play(slot, { playlist_id: folder.id, index: i })) },
+                  ]
+                ))
+              }
               onDoubleClick={() => run(mediaApi.play(slot, { playlist_id: folder.id, index: i }))}
               title="Double-click to play"
             >
@@ -620,12 +803,23 @@ function MediaFolderWidget({ config, setConfig }: WidgetProps) {
 
 // ---------------- time ----------------
 
-function ClockWidget({ config, w, h, cell }: WidgetProps) {
+const CLOCK_FORMATS = ["HH:mm:ss", "HH:mm", "h:mm:ss a", "h:mm a"];
+
+function ClockWidget({ config, setConfig, w, h, cell }: WidgetProps) {
   const now = useNow(500);
+  const format = str(config.format, "HH:mm:ss");
+  useWidgetMenu(() => [
+    {
+      key: "ck-format",
+      label: "Format",
+      icon: <Clock3 size={13} />,
+      children: CLOCK_FORMATS.map((f) => ({ key: f, label: formatClock(new Date(now), f), hint: f, checked: f === format, onSelect: () => setConfig({ format: f }) })),
+    },
+  ]);
   const size = Math.max(14, Math.min((w * cell) / 5.5, (h * cell) / 2.2));
   return (
     <div className="wg-clock" style={{ fontSize: `${size}px` }}>
-      {formatClock(new Date(now), str(config.format, "HH:mm:ss"))}
+      {formatClock(new Date(now), format)}
     </div>
   );
 }
@@ -634,11 +828,27 @@ function TimersWidget() {
   const { data: timers } = useLive(() => timersApi.list(), [], SHOW_TOPICS);
   const { data: services } = useLive(() => timersApi.services(), [], SHOW_TOPICS);
   const now = useNow(250);
+  const page = usePageEntry();
+  const running = (timers ?? []).filter((t) => t.running);
+  useWidgetMenu(() => [
+    { key: "tm-pause", label: "Pause every timer", icon: <Pause size={13} />, disabled: !running.length, onSelect: () => running.forEach((t) => run(timersApi.action(t.id, "pause"))) },
+    ...page("tm-services", "Services page", "/services", <Timer size={13} />),
+  ]);
   if (!timers?.length) return <div className="wg-empty muted small">Create timers in the Services page.</div>;
   return (
     <div className="wg-list">
       {timers.map((t) => (
-        <div key={t.id} className="wg-timer">
+        <div
+          key={t.id}
+          className="wg-timer"
+          ref={(el) =>
+            contextEntries(el, () => [
+              heading("timer", t.name),
+              { key: "toggle", label: t.running ? "Pause" : "Start", icon: t.running ? <Pause size={13} /> : <Play size={13} />, onSelect: () => run(timersApi.action(t.id, t.running ? "pause" : "start")) },
+              { key: "reset", label: "Reset", icon: <RotateCcw size={13} />, onSelect: () => run(timersApi.action(t.id, "reset")) },
+            ])
+          }
+        >
           <span className="grow" title={t.name}>
             {t.name}
           </span>
@@ -668,6 +878,15 @@ function PropsWidget({ config, setConfig }: WidgetProps) {
   const sides = { stage: can(mode, "stage"), livestream: can(mode, "stream") };
   const collections = (all ?? []).filter((c) => sides[c.props_for ?? "stage"]);
   const collection = collections.find((c) => c.id === config.themeId) ?? collections[0];
+  const shownOn = (live?.props ?? []).filter((r) => r.theme_id === collection?.id);
+  useWidgetMenu(() => [
+    ...(collection
+      ? [{ key: "pp-off", label: "Turn them all off", icon: <Eraser size={13} />, disabled: !shownOn.length, onSelect: () => shownOn.forEach((r) => run(liveApi.setProp(collection.id, r.design_id, false))) }]
+      : []),
+    ...(collections.length > 1
+      ? [{ key: "pp-collection", label: "Show collection", icon: <Shapes size={13} />, children: collections.map((c) => ({ key: c.id, label: c.name, checked: c.id === collection?.id, onSelect: () => setConfig({ themeId: c.id }) })) }]
+      : []),
+  ]);
   if (!collection)
     return <div className="wg-empty muted small">{all?.length ? "No props collections for this mode." : "Create props in Themes → Props."}</div>;
   const on = (designId: string) => (live?.props ?? []).some((r) => r.theme_id === collection.id && r.design_id === designId);
@@ -701,6 +920,13 @@ function StreamWidget({ w, cell }: WidgetProps) {
   const now = useNow(500);
   const running = !!status?.running;
   const labels = wideEnough(w, cell, 120);
+  const page = usePageEntry();
+  useWidgetMenu(() => [
+    running
+      ? { key: "st-stop", label: "Stop", icon: <Square size={13} />, danger: true, onSelect: () => run(streamApi.stop()) }
+      : { key: "st-start", label: "Go live", icon: <Radio size={13} />, onSelect: () => run(streamApi.start()) },
+    ...page("st-live", "Stream settings", "/live", <Radio size={13} />),
+  ]);
   return (
     <div className="wg-stream">
       {running && status?.started_at_ms ? (

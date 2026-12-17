@@ -1,5 +1,8 @@
 import { useMemo } from "react";
 import { Eraser } from "lucide-react";
+import { contextEntries } from "@/components/global/ContextMenu";
+import { heading } from "@/components/ui/Menu";
+import { useWidgetMenu } from "./widgetMenu";
 import {
   bibleApi,
   liveApi,
@@ -50,6 +53,10 @@ export default function ClearWidget({ h, cell }: { h: number; cell: number }) {
   const { data } = useLive(() => liveApi.clearGroups(), [], ["clear-groups"]);
   const active = useActiveLayers();
   const groups = data?.groups ?? [];
+  useWidgetMenu(() => [
+    { key: "cl-lit", label: "Clear every lit layer", icon: <Eraser size={13} />, disabled: !active.size, onSelect: () => run(liveApi.clearLayers([...active])) },
+    ...groups.map((g) => ({ key: `cl-${g.id}`, label: `Clear group: ${g.name}`, icon: <Eraser size={13} color={g.color} />, onSelect: () => run(liveApi.runClearGroup(g.id)) })),
+  ]);
   // Names only fit when each button gets some height.
   const tall = h * cell >= 300;
   return (
@@ -64,6 +71,12 @@ export default function ClearWidget({ h, cell }: { h: number; cell: number }) {
               style={{ ["--group" as string]: g.color }}
               title={`${g.name}: clears ${g.layers.map(clearLayerLabel).join(", ").toLowerCase()}`}
               onClick={() => run(liveApi.runClearGroup(g.id))}
+              ref={(el) =>
+                contextEntries(el, () => [
+                  heading("group", g.name),
+                  ...g.layers.map((l) => ({ key: l, label: `Clear only ${clearLayerLabel(l).toLowerCase()}`, icon: <Eraser size={13} />, disabled: !active.has(l), onSelect: () => run(liveApi.clearLayers([l])) })),
+                ])
+              }
             >
               <Eraser size={16} />
               <span>{g.name}</span>

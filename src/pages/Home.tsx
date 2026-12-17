@@ -6,6 +6,8 @@ import { serverApi } from "@/api/serverApi";
 import Modal from "@/components/ui/Modal";
 import { Toggle } from "@/components/ui/Toggle";
 import { WIDGETS, widgetDef } from "@/components/home/widgets";
+import { WidgetMenuContext } from "@/components/home/widgetMenu";
+import { heading, type MenuEntry } from "@/components/ui/Menu";
 import WidgetPalette from "@/components/home/WidgetPalette";
 import { GAP, MAX_SPAN, cellSize, findSpot, fits, isFree, placeOver, shownWidgets, spanPx, upgrade, type Rect, type WidgetInstance, type Workspace } from "@/components/home/grid";
 import { useAutosave } from "@/hooks/useAutosave";
@@ -116,6 +118,17 @@ export default function Home() {
   const [palette, setPalette] = useState(false);
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
+  // Each widget's own right-click entries (useWidgetMenu), with one stable setter per widget.
+  const widgetMenus = useRef(new Map<string, () => MenuEntry[]>());
+  const menuSetters = useRef(new Map<string, (f: (() => MenuEntry[]) | null) => void>());
+  const menuSetter = (id: string) => {
+    let set = menuSetters.current.get(id);
+    if (!set) {
+      set = (f) => (f ? widgetMenus.current.set(id, f) : widgetMenus.current.delete(id));
+      menuSetters.current.set(id, set);
+    }
+    return set;
+  };
 
   useEffect(() => {
     if (!editing) setDesign(null);
@@ -427,17 +440,26 @@ export default function Home() {
               <article
                 key={widget.id}
                 ref={(el) =>
-                  contextEntries(el, () => [
-                    { key: "w-title", label: def?.title ?? widget.type, disabled: true, icon: Icon ? <Icon size={13} /> : undefined },
-                    ...(def?.settings ? [{ key: "w-settings", label: "Widget settings…", icon: <Settings2 size={13} />, onSelect: () => setSettingsFor(widget.id) }] : []),
-                    { key: "w-edit", label: editing ? "Done editing" : "Edit layout", icon: editing ? <Check size={13} /> : <LayoutGrid size={13} />, onSelect: () => setEditing(!editing) },
-                    ...(store.presets.length > 1 && !design
-                      ? [{ key: "w-dashboards", label: "Switch dashboard", icon: <LayoutDashboard size={13} />, children: store.presets.map((p) => ({ key: p.id, label: p.name, checked: p.id === active.id, onSelect: () => switchTo(p.id) })) }]
-                      : []),
-                    { key: "w-add", label: "Add a widget…", icon: <Plus size={13} />, onSelect: () => setPalette(true) },
-                    ...(design ? [] : [{ key: "w-duplicate", label: "Duplicate this dashboard", icon: <Copy size={13} />, onSelect: duplicatePreset }]),
-                    { key: "w-remove", label: "Remove this widget", icon: <Trash2 size={13} />, danger: true, onSelect: () => setWidgets(workspace.widgets.filter((x) => x.id !== widget.id)) },
-                  ])
+                  contextEntries(el, () => {
+                    const layout: MenuEntry[] = [
+                      { key: "w-edit", label: editing ? "Done editing" : "Edit layout", icon: editing ? <Check size={13} /> : <LayoutGrid size={13} />, onSelect: () => setEditing(!editing) },
+                      { key: "w-add", label: "Add a widget…", icon: <Plus size={13} />, onSelect: () => setPalette(true) },
+                      ...(store.presets.length > 1 && !design
+                        ? [{ key: "w-dashboards", label: "Switch dashboard", icon: <LayoutDashboard size={13} />, children: store.presets.map((p) => ({ key: p.id, label: p.name, checked: p.id === active.id, onSelect: () => switchTo(p.id) })) }]
+                        : []),
+                      ...(design ? [] : [{ key: "w-duplicate", label: "Duplicate this dashboard", icon: <Copy size={13} />, onSelect: duplicatePreset }]),
+                      { key: "w-remove", label: "Remove this widget", icon: <Trash2 size={13} />, danger: true, onSelect: () => setWidgets(workspace.widgets.filter((x) => x.id !== widget.id)) },
+                    ];
+                    const settings = def?.settings ? [{ key: "w-settings", label: "Widget settings…", icon: <Settings2 size={13} />, onSelect: () => setSettingsFor(widget.id) }] : [];
+                    // Editing: only the layout. Otherwise what the widget does first, the layout in a submenu.
+                    if (editing) return [heading("w-title", def?.title ?? widget.type), ...settings, ...layout];
+                    return [
+                      heading("w-title", def?.title ?? widget.type),
+                      ...(widgetMenus.current.get(widget.id)?.() ?? []),
+                      ...settings,
+                      { key: "w-layout", label: "Layout", icon: <LayoutGrid size={13} />, children: layout },
+                    ];
+                  })
                 }
                 className={`home-widget${drag?.id === widget.id ? " dragging" : ""}${def?.bare ? " bare" : ""}`}
                 style={pos(shown)}
@@ -461,7 +483,9 @@ export default function Home() {
                     )}
                   </header>
                 )}
-                <div className="home-widget-body">{def ? def.render(props) : <span className="muted small">Unknown widget</span>}</div>
+                <div className="home-widget-body">
+                  <WidgetMenuContext.Provider value={menuSetter(widget.id)}>{def ? def.render(props) : <span className="muted small">Unknown widget</span>}</WidgetMenuContext.Provider>
+                </div>
                 {editing && <div className="home-widget-shield" />}
                 {editing && <span className="home-resize" onPointerDown={(e) => onPointerDown(e, widget, "resize")} title="Resize" />}
               </article>

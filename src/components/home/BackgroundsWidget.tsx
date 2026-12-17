@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { FolderOpen, Palette } from "lucide-react";
+import { FolderOpen, Monitor, Palette, Square } from "lucide-react";
+import { useWidgetMenu } from "./widgetMenu";
 import { mediaApi, screensApi, useLive } from "@/api";
 import { SHOW_TOPICS } from "@/api/events";
 import Select from "@/components/ui/Select";
@@ -20,6 +21,21 @@ export default function BackgroundsWidget({ config, setConfig }: WidgetProps) {
   const { data: items } = useLive(() => mediaApi.list(), [], SHOW_TOPICS);
   const list = (screens ?? []).filter((s) => s.kind !== "monitor");
   const visual = (folders ?? []).filter((f) => f.kind !== "audio");
+  const screenOf = list.find((s) => s.id === config.screen);
+  const shownFolder = visual.find((f) => f.id === config.folder) ?? visual[0];
+  useWidgetMenu(() => {
+    const targets = screenOf ? [screenOf] : list;
+    const set = (bg: ScreenBackground) => void Promise.all(targets.map((s) => setScreenBackground(s, bg))).catch(notifyError);
+    return [
+      ...COLORS.map((color) => ({ key: color, label: color === "#000000" ? "Black background" : "White background", icon: <Square size={13} fill={color} />, disabled: !targets.length, onSelect: () => set({ type: "color", color }) })),
+      ...(list.length > 1
+        ? [{ key: "bg-screen", label: "Change it on", icon: <Monitor size={13} />, children: [{ id: "all", name: "All screens" }, ...list].map((s) => ({ key: s.id, label: s.name, checked: (screenOf?.id ?? "all") === s.id, onSelect: () => setConfig({ screen: s.id }) })) }]
+        : []),
+      ...(visual.length > 1
+        ? [{ key: "bg-folder", label: "Show folder", icon: <FolderOpen size={13} />, children: visual.map((f) => ({ key: f.id, label: f.name, checked: f.id === shownFolder?.id, onSelect: () => setConfig({ folder: f.id }) })) }]
+        : []),
+    ];
+  });
   if (screens && !list.length) return <div className="wg-empty muted small">Add screens in Screens.</div>;
   const target = list.find((s) => s.id === config.screen);
   const targets = target ? [target] : list;

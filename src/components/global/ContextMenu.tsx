@@ -8,8 +8,9 @@ import { notifyError } from "@/state/Dialogs";
 import { useManager } from "@/state/Manager";
 
 /**
- * Menus that add their own entries before the general ones: an element with
- * `data-context-menu` gets them from `contextEntries` (set by the component that draws it).
+ * Menus that add their own entries before the general ones, set by the component that draws
+ * the element with `contextEntries`. Nested ones all show, the closest first (a row of a
+ * widget: the row's, then the widget's).
  */
 const providers = new WeakMap<Element, () => MenuEntry[]>();
 
@@ -42,13 +43,10 @@ export default function ContextMenu() {
       e.preventDefault();
 
       const entries: MenuEntry[] = [];
-      // Entries of what was clicked (closest first).
+      // Entries of what was clicked and what holds it (closest first).
       for (let el = target; el; el = el.parentElement) {
-        const own = providers.get(el);
-        if (own) {
-          entries.push(...own(), divider(`own-${entries.length}`));
-          break;
-        }
+        const own = providers.get(el)?.();
+        if (own?.length) entries.push(...own, divider(`own-${entries.length}`));
       }
       const selection = window.getSelection()?.toString() ?? "";
       if (selection.trim()) {
