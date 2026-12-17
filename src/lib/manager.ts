@@ -51,6 +51,7 @@ const PAGE_AREAS: Record<string, Area[]> = {
   "/live": ["stream"],
   "/macros": [],
   "/settings": [],
+  "/help": [],
 };
 
 export function canOpen(mode: Mode, path: string): boolean {
