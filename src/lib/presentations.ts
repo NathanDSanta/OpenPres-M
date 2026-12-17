@@ -1,6 +1,14 @@
 import { libraryApi, markChanged, playlistApi } from "@/api";
 import type { DesignRef, Presentation } from "@/types";
 
+/** A new song with only its title, for its lyrics to be typed in Edit text. */
+export async function newSong(libraryId: string, title: string, playlistId?: string): Promise<Presentation> {
+  const song = await libraryApi.createPresentation(libraryId, { metadata: { title }, groups: [] });
+  if (playlistId) await addToPlaylist(playlistId, song.id);
+  markChanged();
+  return song;
+}
+
 /** Rewrites a presentation's metadata (layer, theme, design). */
 export async function updateMetadata(id: string, change: (metadata: Record<string, string>) => void): Promise<Presentation> {
   const p = await libraryApi.getPresentation(id);
