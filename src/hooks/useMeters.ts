@@ -7,6 +7,7 @@ const empty = (): Meters => ({
   buses: Array.from({ length: 16 }, () => [0, 0] as [number, number]),
   inputs: Array.from({ length: 16 }, () => [0, 0] as [number, number]),
   input_levels: Array.from({ length: 16 }, () => []),
+  output_levels: Array.from({ length: 16 }, () => []),
 });
 let current: Meters = empty();
 const listeners = new Set<(m: Meters) => void>();
@@ -27,6 +28,7 @@ function startPolling() {
         buses: decay(fresh.buses, current.buses),
         inputs: decay(fresh.inputs, current.inputs),
         input_levels: (fresh.input_levels ?? []).map((bus, i) => decay(bus, bus.map((_, k) => current.input_levels?.[i]?.[k] ?? [0, 0]))),
+        output_levels: (fresh.output_levels ?? []).map((bus, i) => decay(bus, bus.map((_, k) => current.output_levels?.[i]?.[k] ?? [0, 0]))),
       };
       listeners.forEach((l) => l(current));
     } catch {

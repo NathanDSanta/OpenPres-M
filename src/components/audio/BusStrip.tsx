@@ -3,7 +3,7 @@ import { Settings2, Volume2, VolumeX, X } from "lucide-react";
 import { audioApi, devicesApi, markTopicsChanged, useLive } from "@/api";
 import { Fader, Knob, Meter } from "@/components/ui/audio";
 import { useMeters } from "@/hooks/useMeters";
-import { channelLabel, deviceName, inputLabel, readBus } from "@/lib/buses";
+import { channelLabel, deviceName, inputLabel, isAppOutput, isMedia, outputLabel, readBus, routeIcon } from "@/lib/buses";
 import { notifyError } from "@/state/Dialogs";
 import type { AudioDevice, AudioView } from "@/types";
 import "./BusStrip.css";
@@ -69,12 +69,21 @@ export function BusStrip({
       <div className="bus-inputs">
         {bus.inputs.map((input, k) => {
           const label = inputLabel(input, devices, view);
-          const error = inputError(input.device_id);
+          const media = isMedia(input);
+          const error = media ? undefined : inputError(input.device_id);
+          const Icon = routeIcon(input, "input");
           return (
-            <div key={k} className={`bus-input${error ? " error" : ""}`} title={error ?? `${label}\n${deviceName(devices, input.device_id, view)} · ${channelLabel(input.channels)}`}>
+            <div
+              key={k}
+              className={`bus-input${error ? " error" : ""}${media ? " app" : ""}`}
+              title={error ?? (media ? "Videos and audio from Media" : `${label}\n${deviceName(devices, input.device_id, view)} · ${channelLabel(input.channels)}`)}
+            >
               <Knob value={input.gain_db} min={-20} max={40} size={compact ? 26 : 32} label="Gain" onChange={(gain_db) => void levels({ gain_db, input: k })} />
               <span>
-                <em>{label}</em>
+                <em>
+                  {media && <Icon size={11} />}
+                  {label}
+                </em>
                 {!compact && (
                   <small>
                     {input.gain_db > 0 ? "+" : ""}
@@ -90,12 +99,19 @@ export function BusStrip({
       <div className="bus-fader-area">
         <Meter levels={meters.buses[number - 1]} length="fill" />
         {bus.outputs.map((output, k) => {
-          const name = deviceName(devices, output.device_id, view);
-          const error = outputError(output.device_id);
+          const app = isAppOutput(output);
+          const name = outputLabel(output, devices, view);
+          const error = app ? undefined : outputError(output.device_id);
+          const Icon = routeIcon(output, "output");
           return (
-            <div key={k} className={`bus-output${error ? " error" : ""}`} title={error ?? `${name} · ${channelLabel(output.channels)}`}>
+            <div key={k} className={`bus-output${error ? " error" : ""}${app ? " app" : ""}`} title={error ?? (app ? name : `${name} · ${channelLabel(output.channels)}`)}>
               <Fader vertical value={output.volume_db} onChange={(volume_db) => void levels({ volume_db, output: k })} />
-              {(bus.outputs.length > 1 || !compact) && <span>{name}</span>}
+              {(bus.outputs.length > 1 || !compact) && (
+                <span>
+                  {app && <Icon size={11} />}
+                  {name}
+                </span>
+              )}
             </div>
           );
         })}

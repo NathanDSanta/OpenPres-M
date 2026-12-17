@@ -375,3 +375,32 @@
   background: var(--live);
   border-color: var(--live);
 }
+
+/* The app's own inputs and outputs (media, the stream, the recording, the phones). */
+.bus-input.app > span em,
+.bus-output.app > span {
+  color: var(--accent);
+}
+
+.bus-input.app > span em svg,
+.bus-output.app > span svg {
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+
+.bus-tap.app .muted.small {
+  margin: -4px 0 0;
+}
+
+.bus-tap-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
+
+.bus-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
