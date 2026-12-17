@@ -6,7 +6,7 @@ import Select from "@/components/ui/Select";
 import { Fader, Knob, Meter } from "@/components/ui/audio";
 import { useAutosave, saveLabel } from "@/hooks/useAutosave";
 import { useMeters } from "@/hooks/useMeters";
-import { deviceName, readBus, writeBus, type Bus } from "@/lib/buses";
+import { APP_OUTPUTS, MEDIA_ICON, deviceName, isAppOutput, isMedia, readBus, writeBus, type Bus } from "@/lib/buses";
 import { notifyError, useDialogs } from "@/state/Dialogs";
 import type { AudioDevice, AudioView, ChannelMode, DeviceTap } from "@/types";
 
@@ -114,6 +114,7 @@ export default function BusSettings({ number, view, onClose, onChange }: { numbe
   const meters = useMeters();
   const { prompt } = useDialogs();
   const multi = view.multi_input;
+  const apps = !!view.app_routes;
   const loadDevices = () => devicesApi.listAudio().then(setDevices).catch(notifyError);
   useEffect(() => {
     void loadDevices();
@@ -173,7 +174,22 @@ export default function BusSettings({ number, view, onClose, onChange }: { numbe
                 <ArrowDownToLine size={13} /> Inputs
               </span>
             </h3>
-            {bus.inputs.map((input, k) => (
+            {bus.inputs.map((input, k) =>
+              isMedia(input) ? (
+                <div className="bus-tap app" key={k}>
+                  <div className="bus-tap-head">
+                    <strong className="bus-tap-app">
+                      <MEDIA_ICON size={14} /> Media
+                    </strong>
+                    <Knob value={input.gain_db} min={-20} max={40} size={34} label="Gain" onChange={(gain_db) => set("inputs", k, { ...input, gain_db })} />
+                    <button className="icon-btn" onClick={() => remove("inputs", k)} title="Remove: media won't sound on this bus">
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                  <p className="muted small">Videos and audio from Media whose folder plays on this bus.</p>
+                  <Meter levels={meters.input_levels?.[number - 1]?.[k] ?? [0, 0]} vertical={false} length="fill" />
+                </div>
+              ) : (
               <div className="bus-tap" key={k}>
                 <div className="bus-tap-head">
                   {multi ? (
@@ -203,18 +219,30 @@ export default function BusSettings({ number, view, onClose, onChange }: { numbe
                 />
                 <Meter levels={(multi ? meters.input_levels?.[number - 1]?.[k] : meters.inputs[number - 1]) ?? [0, 0]} vertical={false} length="fill" />
               </div>
-            ))}
-            {!bus.inputs.length && <p className="muted small">No input device. Media players routed to this bus still play on it.</p>}
+              ),
+            )}
+            {!bus.inputs.length && <p className="muted small">{apps ? "No input." : "No input device. Media players routed to this bus still play on it."}</p>}
             {bus.inputs.length < maxInputs && (
-              <button
-                className="btn btn-small bus-add-tap"
-                onClick={() => {
-                  const t = newTap(devices, "input", bus.inputs);
-                  if (t) setBus({ ...bus, inputs: [...bus.inputs, { ...t, gain_db: 0 }] });
-                }}
-              >
-                <Plus size={13} /> Add input
-              </button>
+              <div className="bus-add-row">
+                <button
+                  className="btn btn-small bus-add-tap"
+                  onClick={() => {
+                    const t = newTap(devices, "input", bus.inputs.filter((i) => !isMedia(i)));
+                    if (t) setBus({ ...bus, inputs: [...bus.inputs, { ...t, gain_db: 0 }] });
+                  }}
+                >
+                  <Plus size={13} /> Add input
+                </button>
+                {apps && !bus.inputs.some(isMedia) && (
+                  <button
+                    className="btn btn-small bus-add-tap"
+                    onClick={() => setBus({ ...bus, inputs: [...bus.inputs, { device_id: "", mode: "mono", channels: [], gain_db: 0, kind: "media" }] })}
+                    title="Videos and audio from Media"
+                  >
+                    <MEDIA_ICON size={13} /> Media
+                  </button>
+                )}
+              </div>
             )}
           </div>
           <div className="bus-settings-col">
@@ -223,7 +251,28 @@ export default function BusSettings({ number, view, onClose, onChange }: { numbe
                 <ArrowUpFromLine size={13} /> Outputs
               </span>
             </h3>
-            {bus.outputs.map((output, k) => (
+            {bus.outputs.map((output, k) => {
+              const app = APP_OUTPUTS.find((a) => a.kind === output.kind);
+              if (app && isAppOutput(output))
+                return (
+                  <div className="bus-tap app" key={k}>
+                    <div className="bus-tap-head">
+                      <strong className="bus-tap-app">
+                        <app.icon size={14} /> {app.label}
+                      </strong>
+                      <button className="icon-btn" onClick={() => remove("outputs", k)} title={`Remove: the ${app.label.toLowerCase()} won't get this bus`}>
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                    <p className="muted small">{app.hint}.</p>
+                    <div className="bus-tap-volume">
+                      <span className="muted small">Volume</span>
+                      <Fader value={output.volume_db} onChange={(volume_db) => set("outputs", k, { ...output, volume_db })} />
+                    </div>
+                    <Meter levels={meters.output_levels?.[number - 1]?.[k] ?? [0, 0]} vertical={false} length="fill" />
+                  </div>
+                );
+              return (
               <div className="bus-tap" key={k}>
                 <div className="bus-tap-head">
                   <strong>{bus.outputs.length > 1 ? `Output ${k + 1}` : "Output"}</strong>
@@ -251,19 +300,37 @@ export default function BusSettings({ number, view, onClose, onChange }: { numbe
                   />
                 </div>
               </div>
-            ))}
-            {!bus.outputs.length && <p className="muted small">Nothing plays this bus on a device (the stream can still use it).</p>}
+              );
+            })}
+            {!bus.outputs.length && <p className="muted small">{apps ? "No output." : "Nothing plays this bus on a device (the stream can still use it)."}</p>}
             {bus.outputs.length < MAX_TAPS && (
-              <button
-                className="btn btn-small bus-add-tap"
-                onClick={() => {
-                  const t = newTap(devices, "output", bus.outputs);
-                  if (t) setBus({ ...bus, outputs: [...bus.outputs, { ...t, volume_db: multi ? 0 : (bus.outputs[0]?.volume_db ?? 0) }] });
-                }}
-                title="Each output gets the whole mix"
-              >
-                <Plus size={13} /> Add output
-              </button>
+              <div className="bus-add-row">
+                <button
+                  className="btn btn-small bus-add-tap"
+                  onClick={() => {
+                    const t = newTap(devices, "output", bus.outputs.filter((o) => !isAppOutput(o)));
+                    if (t) setBus({ ...bus, outputs: [...bus.outputs, { ...t, volume_db: multi ? 0 : (bus.outputs[0]?.volume_db ?? 0) }] });
+                  }}
+                  title="Each output gets the whole mix"
+                >
+                  <Plus size={13} /> Add output
+                </button>
+                {apps &&
+                  APP_OUTPUTS.filter((a) => !bus.outputs.some((o) => o.kind === a.kind)).map((a) => {
+                    // The stream and the recording take one bus: adding them here moves them.
+                    const elsewhere = a.kind !== "phones" ? view.config.buses.findIndex((b, i) => i !== number - 1 && b.outputs.some((o) => o.kind === a.kind)) : -1;
+                    return (
+                      <button
+                        key={a.kind}
+                        className="btn btn-small bus-add-tap"
+                        onClick={() => setBus({ ...bus, outputs: [...bus.outputs, { device_id: "", mode: "mono", channels: [], volume_db: 0, kind: a.kind }] })}
+                        title={elsewhere >= 0 ? `${a.hint}. Moves it from bus ${elsewhere + 1}.` : a.hint}
+                      >
+                        <a.icon size={13} /> {a.label}
+                      </button>
+                    );
+                  })}
+              </div>
             )}
             <div className="bus-settings-level">
               <span className="muted small">Bus level</span>

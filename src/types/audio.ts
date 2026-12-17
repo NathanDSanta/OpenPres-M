@@ -12,11 +12,18 @@ export interface DeviceTap {
 export interface BusInput extends DeviceTap {
   gain_db: number;
   name?: string;
+  /** "media": the media player, no device (servers with `app_routes`). */
+  kind?: "device" | "media";
 }
+
+/** Where an output goes: a device, or the app's stream, recording or phones. */
+export type OutputKind = "device" | "stream" | "recording" | "phones";
 
 /** One output of a bus, with its volume (-100 = -inf .. +10 dB). */
 export interface BusOutput extends DeviceTap {
   volume_db: number;
+  /** Not a device (servers with `app_routes`). */
+  kind?: OutputKind;
 }
 
 export interface BusConfig {
@@ -53,6 +60,8 @@ export interface AudioView {
   buses: number;
   /** Buses with several inputs, levels per input and output, and device nicknames. */
   multi_input?: boolean;
+  /** Outputs can be the stream, the recording and the phones; inputs the media player. */
+  app_routes?: boolean;
 }
 
 export interface LevelsUpdate {
@@ -71,4 +80,6 @@ export interface Meters {
   inputs: [number, number][];
   /** Each input of each bus after its gain (servers with `multi_input`). */
   input_levels?: [number, number][][];
+  /** Each output of each bus after its volume. */
+  output_levels?: [number, number][][];
 }
