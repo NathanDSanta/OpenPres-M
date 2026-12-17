@@ -13,10 +13,17 @@ import { useManager } from "@/state/Manager";
  * widget: the row's, then the widget's).
  */
 const providers = new WeakMap<Element, () => MenuEntry[]>();
+/** Elements whose menu is complete on its own: nothing from further out, and no general entries. */
+const complete = new WeakSet<Element>();
 
-/** `<div ref={(el) => contextEntries(el, () => [...])}>`: these come first in its right-click menu. */
-export function contextEntries(el: Element | null, entries: () => MenuEntry[]) {
-  if (el) providers.set(el, entries);
+/**
+ * `<div ref={(el) => contextEntries(el, () => [...])}>`: these come first in its right-click menu.
+ * With `only`, the menu stops there (a dashboard widget: its rows', then its own).
+ */
+export function contextEntries(el: Element | null, entries: () => MenuEntry[], only = false) {
+  if (!el) return;
+  providers.set(el, entries);
+  if (only) complete.add(el);
 }
 
 const run = (p: Promise<unknown>) =>
@@ -43,10 +50,12 @@ export default function ContextMenu() {
       e.preventDefault();
 
       const entries: MenuEntry[] = [];
+      let whole = false;
       // Entries of what was clicked and what holds it (closest first).
-      for (let el = target; el; el = el.parentElement) {
+      for (let el = target; el && !whole; el = el.parentElement) {
         const own = providers.get(el)?.();
         if (own?.length) entries.push(...own, divider(`own-${entries.length}`));
+        whole = complete.has(el);
       }
       const selection = window.getSelection()?.toString() ?? "";
       if (selection.trim()) {
@@ -54,6 +63,11 @@ export default function ContextMenu() {
           { key: "copy", label: "Copy", icon: <Copy size={13} />, hint: "Ctrl+C", onSelect: () => void navigator.clipboard?.writeText(selection).catch(() => document.execCommand("copy")) },
           divider("d-copy"),
         );
+      }
+      if (whole) {
+        entries.pop(); // the divider after the last group
+        open({ x: e.clientX, y: e.clientY }, entries, 210);
+        return;
       }
       if (can(mode, "stage")) {
         entries.push(

@@ -297,6 +297,16 @@ export default function Home() {
     </span>
   );
 
+  // Right-click on the dashboard: only its layout; everything else is a click away on it.
+  const dashboardEntries = (): MenuEntry[] => [
+    { key: "w-edit", label: editing ? "Done editing" : "Edit layout", icon: editing ? <Check size={13} /> : <LayoutGrid size={13} />, onSelect: () => setEditing(!editing) },
+    { key: "w-add", label: "Add a widget…", icon: <Plus size={13} />, onSelect: () => setPalette(true) },
+    ...(store.presets.length > 1 && !design
+      ? [{ key: "w-dashboards", label: "Switch dashboard", icon: <LayoutDashboard size={13} />, children: store.presets.map((p) => ({ key: p.id, label: p.name, checked: p.id === active.id, onSelect: () => switchTo(p.id) })) }]
+      : []),
+    ...(design ? [] : [{ key: "w-duplicate", label: "Duplicate this dashboard", icon: <Copy size={13} />, onSelect: duplicatePreset }]),
+  ];
+
   return (
     <DashboardPresetsContext.Provider value={{ value: store, switchTo }}>
     <section className="home-page">
@@ -419,7 +429,13 @@ export default function Home() {
         )}
       </header>
       )}
-      <div className={`home-area${scroll ? " scroll" : ""}`} ref={areaRef}>
+      <div
+        className={`home-area${scroll ? " scroll" : ""}`}
+        ref={(el) => {
+          areaRef.current = el;
+          contextEntries(el, dashboardEntries, true);
+        }}
+      >
         <div
           className={`home-grid${editing ? " editing" : ""}`}
           style={{ width: spanPx(cols, size.w), height: spanPx(rows, size.h) }}
@@ -442,12 +458,7 @@ export default function Home() {
                 ref={(el) =>
                   contextEntries(el, () => {
                     const layout: MenuEntry[] = [
-                      { key: "w-edit", label: editing ? "Done editing" : "Edit layout", icon: editing ? <Check size={13} /> : <LayoutGrid size={13} />, onSelect: () => setEditing(!editing) },
-                      { key: "w-add", label: "Add a widget…", icon: <Plus size={13} />, onSelect: () => setPalette(true) },
-                      ...(store.presets.length > 1 && !design
-                        ? [{ key: "w-dashboards", label: "Switch dashboard", icon: <LayoutDashboard size={13} />, children: store.presets.map((p) => ({ key: p.id, label: p.name, checked: p.id === active.id, onSelect: () => switchTo(p.id) })) }]
-                        : []),
-                      ...(design ? [] : [{ key: "w-duplicate", label: "Duplicate this dashboard", icon: <Copy size={13} />, onSelect: duplicatePreset }]),
+                      ...dashboardEntries(),
                       { key: "w-remove", label: "Remove this widget", icon: <Trash2 size={13} />, danger: true, onSelect: () => setWidgets(workspace.widgets.filter((x) => x.id !== widget.id)) },
                     ];
                     const settings = def?.settings ? [{ key: "w-settings", label: "Widget settings…", icon: <Settings2 size={13} />, onSelect: () => setSettingsFor(widget.id) }] : [];
@@ -459,7 +470,7 @@ export default function Home() {
                       ...settings,
                       { key: "w-layout", label: "Layout", icon: <LayoutGrid size={13} />, children: layout },
                     ];
-                  })
+                  }, true)
                 }
                 className={`home-widget${drag?.id === widget.id ? " dragging" : ""}${def?.bare ? " bare" : ""}`}
                 style={pos(shown)}
