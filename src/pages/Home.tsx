@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
-import { Check, ChevronLeft, ChevronRight, CloudDownload, CloudUpload, Copy, LayoutDashboard, LayoutGrid, Minus, PencilLine, Plus, Settings2, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, CloudDownload, CloudUpload, Copy, LayoutDashboard, LayoutGrid, Minus, PencilLine, Plus, Settings2, Trash2 } from "lucide-react";
 import Select from "@/components/ui/Select";
 import { DASHBOARD_ICONS, DashboardPresetsContext, dashboardIcon, loadPresets, savePresets, single, type DashboardPreset, type DashboardPresets } from "@/components/home/dashboardPresets";
 import { serverApi } from "@/api/serverApi";
 import Modal from "@/components/ui/Modal";
 import { Toggle } from "@/components/ui/Toggle";
-import { WIDGETS, widgetDef } from "@/components/home/widgets";
+import { WIDGETS, widgetDef, type WidgetDef } from "@/components/home/widgets";
 import WidgetPalette from "@/components/home/WidgetPalette";
-import { GAP, MAX_SPAN, cellSize, findSpot, fits, isFree, placeOver, shownWidgets, spanPx, upgrade, type Rect, type WidgetInstance, type Workspace } from "@/components/home/grid";
+import { GAP, MAX_SPAN, cellSize, findSpot, fits, isFree, overlaps, placeOver, shownWidgets, spanPx, upgrade, type Rect, type WidgetInstance, type Workspace } from "@/components/home/grid";
 import { useAutosave } from "@/hooks/useAutosave";
 import { contextEntries } from "@/components/global/ContextMenu";
 import { newId } from "@/lib/scene/defaults";
@@ -68,6 +68,17 @@ async function serverDashboard(mode: Mode): Promise<Workspace> {
   return ws && ws.widgets.length ? ws : defaultWorkspace(mode);
 }
 
+/**
+ * A widget put in another's place: that place, shrunk to the widget's largest size if it's
+ * bigger; false if it's smaller than the widget can be.
+ */
+function sized(place: Rect, def?: WidgetDef): [Rect, boolean] {
+  const [minW, minH] = def?.min ?? [1, 1];
+  const [maxW, maxH] = def?.max ?? [place.w, place.h];
+  const r = { x: place.x, y: place.y, w: Math.min(place.w, maxW), h: Math.min(place.h, maxH) };
+  return [r, r.w >= minW && r.h >= minH];
+}
+
 interface DragState {
   id: string;
   mode: "move" | "resize";
@@ -76,6 +87,8 @@ interface DragState {
   start: Rect;
   target: Rect;
   valid: boolean;
+  /** Dropped on another widget: that one, and where it goes (the dragged one's place). */
+  swap?: { id: string; rect: Rect };
 }
 
 export default function Home() {
@@ -249,17 +262,37 @@ export default function Home() {
     const def = widgetDef(workspace.widgets.find((x) => x.id === drag.id)?.type ?? "");
     const [minW, minH] = def?.min ?? [1, 1];
     const [maxW, maxH] = def?.max ?? [MAX_SPAN, MAX_SPAN];
-    const target: Rect =
-      drag.mode === "move"
-        ? { ...s, x: s.x + dx, y: s.y + dy }
-        : { ...s, w: Math.max(minW, Math.min(maxW, s.w + dx)), h: Math.max(minH, Math.min(maxH, s.h + dy)) };
-    const valid = fits(target, cols, rows) && isFree(target, visible, drag.id);
-    if (target.x !== drag.target.x || target.y !== drag.target.y || target.w !== drag.target.w || target.h !== drag.target.h || valid !== drag.valid) {
-      setDrag({ ...drag, target, valid });
+    // Over another widget, they swap places and sizes (like icons on a phone).
+    const box = e.currentTarget.getBoundingClientRect();
+    const at = { x: Math.floor((e.clientX - box.left) / stepX), y: Math.floor((e.clientY - box.top) / stepY), w: 1, h: 1 };
+    const under = drag.mode === "move" ? visible.find((x) => x.id !== drag.id && overlaps(at, x)) : undefined;
+    let target: Rect;
+    let valid: boolean;
+    let swap: DragState["swap"];
+    if (under) {
+      const [t, okT] = sized(under, def);
+      const [o, okO] = sized(s, widgetDef(under.type));
+      target = t;
+      swap = { id: under.id, rect: o };
+      valid = okT && okO;
+    } else {
+      target =
+        drag.mode === "move"
+          ? { ...s, x: s.x + dx, y: s.y + dy }
+          : { ...s, w: Math.max(minW, Math.min(maxW, s.w + dx)), h: Math.max(minH, Math.min(maxH, s.h + dy)) };
+      valid = fits(target, cols, rows) && isFree(target, visible, drag.id);
+    }
+    const same = (a?: Rect, b?: Rect) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
+    if (!same(target, drag.target) || valid !== drag.valid || swap?.id !== drag.swap?.id || !same(swap?.rect, drag.swap?.rect)) {
+      setDrag({ ...drag, target, valid, swap });
     }
   };
   const onPointerUp = () => {
-    if (drag?.valid) setWidgets(placeOver(workspace.widgets.map((x) => (x.id === drag.id ? { ...x, ...drag.target } : x)), drag.id, shownIds));
+    if (drag?.valid) {
+      const { swap } = drag;
+      const moved = workspace.widgets.map((x) => (x.id === drag.id ? { ...x, ...drag.target } : swap && x.id === swap.id ? { ...x, ...swap.rect } : x));
+      setWidgets(placeOver(swap ? placeOver(moved, swap.id, shownIds) : moved, drag.id, shownIds));
+    }
     setDrag(null);
   };
 
@@ -416,7 +449,12 @@ export default function Home() {
         >
           {editing &&
             Array.from({ length: cols * rows }, (_, i) => <div key={i} className="home-cell" style={pos({ x: i % cols, y: Math.floor(i / cols), w: 1, h: 1 })} />)}
-          {editing && drag && <div className={`home-ghost${drag.valid ? "" : " invalid"}`} style={pos(drag.target)} />}
+          {editing && drag && <div className={`home-ghost${drag.valid ? "" : " invalid"}${drag.swap ? " swap" : ""}`} style={pos(drag.target)} />}
+          {editing && drag?.swap && (
+            <div className={`home-ghost swap-back${drag.valid ? "" : " invalid"}`} style={pos(drag.swap.rect)}>
+              <ArrowLeftRight size={22} />
+            </div>
+          )}
           {visible.map((widget) => {
             const def = widgetDef(widget.type);
             const Icon = def?.icon;
@@ -439,7 +477,7 @@ export default function Home() {
                     { key: "w-remove", label: "Remove this widget", icon: <Trash2 size={13} />, danger: true, onSelect: () => setWidgets(workspace.widgets.filter((x) => x.id !== widget.id)) },
                   ])
                 }
-                className={`home-widget${drag?.id === widget.id ? " dragging" : ""}${def?.bare ? " bare" : ""}`}
+                className={`home-widget${drag?.id === widget.id ? " dragging" : ""}${drag?.swap?.id === widget.id ? " swapping" : ""}${def?.bare ? " bare" : ""}`}
                 style={pos(shown)}
                 onPointerDown={(e) => editing && onPointerDown(e, widget, "move")}
               >
