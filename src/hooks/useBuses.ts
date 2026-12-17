@@ -1,16 +1,19 @@
 import { useCallback, useMemo } from "react";
 import { useApp } from "@/state/AppContext";
+import { readBus, writeBus } from "@/lib/buses";
 import type { AudioView, BusConfig } from "@/types";
 
 export const MAX_BUSES = 16;
 
 /** A bus that was never set up: no devices, default levels and name. */
 export function isUnusedBus(bus: BusConfig, number: number): boolean {
-  return !bus.input && !bus.outputs?.length && !bus.muted && bus.volume_db === 0 && bus.gain_db === 0 && (bus.name === `Bus ${number}` || !bus.name);
+  const b = readBus(bus);
+  return !b.inputs.length && !b.outputs.length && !b.muted && (bus.volume_db ?? 0) === 0 && (b.name === `Bus ${number}` || !b.name);
 }
 
-export function defaultBus(number: number): BusConfig {
-  return { name: `Bus ${number}`, volume_db: 0, gain_db: 0, muted: false, input: null, outputs: [] };
+/** A bus with nothing set up, as this server reads it. */
+export function defaultBus(number: number, view?: AudioView | null): BusConfig {
+  return writeBus({ name: `Bus ${number}`, muted: false, inputs: [], outputs: [] }, view?.multi_input);
 }
 
 /**

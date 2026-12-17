@@ -1,127 +1,147 @@
 import { useEffect, useState } from "react";
-import { ArrowDownToLine, ArrowUpFromLine, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { audioApi, devicesApi, markTopicsChanged } from "@/api";
 import Modal from "@/components/ui/Modal";
 import Select from "@/components/ui/Select";
 import { Fader, Knob, Meter } from "@/components/ui/audio";
 import { useAutosave, saveLabel } from "@/hooks/useAutosave";
 import { useMeters } from "@/hooks/useMeters";
-import { notifyError } from "@/state/Dialogs";
-import type { AudioDevice, AudioView, BusConfig, ChannelMode, DeviceTap } from "@/types";
+import { deviceName, readBus, writeBus, type Bus } from "@/lib/buses";
+import { notifyError, useDialogs } from "@/state/Dialogs";
+import type { AudioDevice, AudioView, ChannelMode, DeviceTap } from "@/types";
+
+const MAX_TAPS = 8;
 
 function channelOptions(count: number, mode: ChannelMode) {
   const out: { value: string; label: string }[] = [];
   if (mode === "mono") {
-    for (let c = 0; c < count; c++) out.push({ value: String(c), label: `Channel ${c + 1}` });
+    for (let c = 0; c < count; c++) out.push({ value: String(c), label: String(c + 1) });
   } else {
-    for (let c = 0; c + 1 < count; c += 1) out.push({ value: `${c},${c + 1}`, label: `Channels ${c + 1} + ${c + 2}` });
+    for (let c = 0; c + 1 < count; c += 1) out.push({ value: `${c},${c + 1}`, label: `${c + 1} + ${c + 2}` });
   }
   return out;
 }
 
-/** Device, mono/stereo and channel(s) of one side of a bus. */
+const channelsOf = (d: AudioDevice | undefined, side: "input" | "output") => (d ? (side === "input" ? d.input_channels : d.output_channels) : 2);
+
+/** A new tap on the first device with that side (one the bus doesn't use yet, if any). */
+function newTap(devices: AudioDevice[], side: "input" | "output", used: DeviceTap[]): DeviceTap | null {
+  const usable = devices.filter((d) => channelsOf(d, side) > 0);
+  const d = usable.find((x) => !used.some((t) => t.device_id === x.id)) ?? usable[0];
+  if (!d) return null;
+  const stereo = channelsOf(d, side) >= 2;
+  return { device_id: d.id, mode: stereo ? "stereo" : "mono", channels: stereo ? [0, 1] : [0] };
+}
+
+/** Device, mono/stereo and channel(s) of one input or output. */
 function TapEditor({
   side,
-  title,
   tap,
+  view,
   devices,
   error,
   onChange,
-  onRemove,
+  onRename,
 }: {
   side: "input" | "output";
-  title?: string;
-  tap: DeviceTap | null;
+  tap: DeviceTap;
+  view: AudioView;
   devices: AudioDevice[];
   error?: string;
-  onChange: (tap: DeviceTap | null) => void;
-  onRemove?: () => void;
+  onChange: (tap: DeviceTap) => void;
+  /** Edits the device's nickname (servers that have them). */
+  onRename?: (deviceId: string) => void;
 }) {
-  const usable = devices.filter((d) => (side === "input" ? d.input_channels : d.output_channels) > 0);
-  const device = usable.find((d) => d.id === tap?.device_id);
-  const count = device ? (side === "input" ? device.input_channels : device.output_channels) : 2;
-  const missing = tap && !device;
+  const usable = devices.filter((d) => channelsOf(d, side) > 0);
+  const device = usable.find((d) => d.id === tap.device_id);
+  const count = channelsOf(device, side);
   return (
-    <div className="bus-side">
-      <h3 className="section-title">
-        <span>
-          {side === "input" ? <ArrowDownToLine size={13} /> : <ArrowUpFromLine size={13} />} {title ?? (side === "input" ? "Input" : "Output")}
-        </span>
-        {onRemove && (
-          <button className="icon-btn" onClick={onRemove} title="Remove this output">
-            <Trash2 size={13} />
-          </button>
-        )}
-      </h3>
-      <div className="field">
-        <label>Device</label>
-        <Select
-          value={tap?.device_id ?? ""}
-          placeholder="None"
-          options={[
-            { value: "", label: "None" },
-            ...(missing ? [{ value: tap!.device_id, label: `${tap!.device_id.replace(/^cpal:/, "")} (not connected)` }] : []),
-            ...usable.map((d) => ({
-              value: d.id,
-              label: d.name,
-              hint: `${side === "input" ? d.input_channels : d.output_channels} ch`,
-            })),
-          ]}
-          onChange={(id) => {
-            if (!id) return onChange(null);
-            const d = usable.find((x) => x.id === id);
-            const n = d ? (side === "input" ? d.input_channels : d.output_channels) : 2;
-            const mode: ChannelMode = n >= 2 ? "stereo" : "mono";
-            onChange({ device_id: id, mode, channels: mode === "stereo" ? [0, 1] : [0] });
-          }}
-        />
-      </div>
-      {tap && (
-        <div className="field-row">
-          <div className="field">
-            <label>Mode</label>
+    <>
+      <div className="bus-tap-fields">
+        <div className="field">
+          <label>Device</label>
+          <div className="bus-device-row">
             <Select
-              value={tap.mode}
+              value={tap.device_id}
               options={[
-                { value: "mono", label: "Mono" },
-                { value: "stereo", label: "Stereo", disabled: count < 2 },
+                ...(device ? [] : [{ value: tap.device_id, label: `${deviceName(devices, tap.device_id, view)} (not connected)` }]),
+                ...usable.map((d) => ({
+                  value: d.id,
+                  label: deviceName(devices, d.id, view),
+                  hint: view.config.device_names?.[d.id] ? `${d.name} · ${channelsOf(d, side)} ch` : `${channelsOf(d, side)} ch`,
+                })),
               ]}
-              onChange={(mode) =>
-                onChange({ ...tap, mode, channels: mode === "stereo" ? [tap.channels[0] ?? 0, (tap.channels[0] ?? 0) + 1].map((c) => Math.min(c, count - 1)) : [tap.channels[0] ?? 0] })
-              }
+              onChange={(id) => {
+                const n = channelsOf(usable.find((x) => x.id === id), side);
+                const mode: ChannelMode = n >= 2 ? "stereo" : "mono";
+                onChange({ device_id: id, mode, channels: mode === "stereo" ? [0, 1] : [0] });
+              }}
             />
-          </div>
-          <div className="field">
-            <label>{tap.mode === "stereo" ? "Channels" : "Channel"}</label>
-            <Select
-              value={tap.channels.join(",")}
-              options={channelOptions(count, tap.mode)}
-              onChange={(v) => onChange({ ...tap, channels: v.split(",").map(Number) })}
-            />
+            {onRename && (
+              <button className="icon-btn" onClick={() => onRename(tap.device_id)} title="Nickname for this device">
+                <Pencil size={13} />
+              </button>
+            )}
           </div>
         </div>
-      )}
+        <div className="field">
+          <label>Mode</label>
+          <Select
+            value={tap.mode}
+            options={[
+              { value: "mono", label: "Mono" },
+              { value: "stereo", label: "Stereo", disabled: count < 2 },
+            ]}
+            onChange={(mode) =>
+              onChange({ ...tap, mode, channels: mode === "stereo" ? [tap.channels[0] ?? 0, (tap.channels[0] ?? 0) + 1].map((c) => Math.min(c, count - 1)) : [tap.channels[0] ?? 0] })
+            }
+          />
+        </div>
+        <div className="field">
+          <label>{tap.mode === "stereo" ? "Channels" : "Channel"}</label>
+          <Select value={tap.channels.join(",")} options={channelOptions(count, tap.mode)} onChange={(v) => onChange({ ...tap, channels: v.split(",").map(Number) })} />
+        </div>
+      </div>
       {error && <div className="alert alert-error">{error}</div>}
-      {!tap && <p className="muted small">{side === "input" ? "Media players routed to this bus still play on it." : "Nothing plays this bus on a device (the stream can still use it)."}</p>}
-    </div>
+    </>
   );
 }
 
-/** The settings of one bus: name, input device on the left, output device on the right. */
+/** The settings of one bus: name, its inputs on the left, its outputs on the right. */
 export default function BusSettings({ number, view, onClose, onChange }: { number: number; view: AudioView; onClose: () => void; onChange: (v: AudioView) => void }) {
   const [devices, setDevices] = useState<AudioDevice[]>([]);
-  const [bus, setBus] = useState<BusConfig>(view.config.buses[number - 1]);
+  const [bus, setBus] = useState<Bus>(() => readBus(view.config.buses[number - 1]));
   const meters = useMeters();
+  const { prompt } = useDialogs();
+  const multi = view.multi_input;
   const loadDevices = () => devicesApi.listAudio().then(setDevices).catch(notifyError);
   useEffect(() => {
     void loadDevices();
   }, []);
 
   const state = useAutosave(number, bus, async (b) => {
-    const next = await audioApi.updateBus(number, b);
+    const next = await audioApi.updateBus(number, writeBus(b, multi));
     onChange(next);
     markTopicsChanged(["audio"]);
   });
+
+  const rename = async (id: string) => {
+    const own = devices.find((d) => d.id === id)?.name ?? id.replace(/^cpal:/, "");
+    const name = await prompt({ title: "Device nickname", label: own, value: view.config.device_names?.[id] ?? "", placeholder: own, confirmLabel: "Save" });
+    if (name === null) return;
+    try {
+      onChange(await audioApi.setDeviceName(id, name.trim()));
+      markTopicsChanged(["audio"]);
+    } catch (err) {
+      notifyError(err);
+    }
+  };
+  const { status } = view;
+  const inputError = (id: string) => status.input_device_errors?.[id] ?? status.input_errors[String(number)];
+  const outputError = (id: string) => status.output_device_errors?.[id] ?? status.output_errors[String(number)];
+  const maxInputs = multi ? MAX_TAPS : 1;
+  const set = <K extends "inputs" | "outputs">(key: K, k: number, value: Bus[K][number]) => setBus((b) => ({ ...b, [key]: b[key].map((x, j) => (j === k ? value : x)) }));
+  const remove = (key: "inputs" | "outputs", k: number) => setBus((b) => ({ ...b, [key]: b[key].filter((_, j) => j !== k) }));
 
   return (
     <Modal
@@ -148,50 +168,106 @@ export default function BusSettings({ number, view, onClose, onChange }: { numbe
         </div>
         <div className="bus-settings-sides">
           <div className="bus-settings-col">
-            <TapEditor side="input" tap={bus.input} devices={devices} error={view.status.input_errors[String(number)]} onChange={(input) => setBus({ ...bus, input })} />
-            <div className="bus-settings-level">
-              <Knob value={bus.gain_db} min={-20} max={40} label="Gain" onChange={(gain_db) => setBus((b) => ({ ...b, gain_db }))} />
-              <div className="bus-settings-meter">
-                <span className="muted small">Input level</span>
-                <Meter levels={meters.inputs[number - 1]} vertical={false} length={220} />
+            <h3 className="section-title">
+              <span>
+                <ArrowDownToLine size={13} /> Inputs
+              </span>
+            </h3>
+            {bus.inputs.map((input, k) => (
+              <div className="bus-tap" key={k}>
+                <div className="bus-tap-head">
+                  {multi ? (
+                    <input
+                      className="input"
+                      value={input.name ?? ""}
+                      maxLength={40}
+                      placeholder={`Input ${k + 1} name`}
+                      onChange={(e) => set("inputs", k, { ...input, name: e.target.value })}
+                    />
+                  ) : (
+                    <strong>Input</strong>
+                  )}
+                  <Knob value={input.gain_db} min={-20} max={40} size={34} label="Gain" onChange={(gain_db) => set("inputs", k, { ...input, gain_db })} />
+                  <button className="icon-btn" onClick={() => remove("inputs", k)} title="Remove this input">
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+                <TapEditor
+                  side="input"
+                  tap={input}
+                  view={view}
+                  devices={devices}
+                  error={inputError(input.device_id)}
+                  onChange={(t) => set("inputs", k, { ...input, ...t })}
+                  onRename={multi ? (id) => void rename(id) : undefined}
+                />
+                <Meter levels={(multi ? meters.input_levels?.[number - 1]?.[k] : meters.inputs[number - 1]) ?? [0, 0]} vertical={false} length="fill" />
               </div>
-            </div>
+            ))}
+            {!bus.inputs.length && <p className="muted small">No input device. Media players routed to this bus still play on it.</p>}
+            {bus.inputs.length < maxInputs && (
+              <button
+                className="btn btn-small bus-add-tap"
+                onClick={() => {
+                  const t = newTap(devices, "input", bus.inputs);
+                  if (t) setBus({ ...bus, inputs: [...bus.inputs, { ...t, gain_db: 0 }] });
+                }}
+              >
+                <Plus size={13} /> Add input
+              </button>
+            )}
           </div>
           <div className="bus-settings-col">
-            {(bus.outputs.length ? bus.outputs : [null]).map((tap, k) => (
-              <TapEditor
-                key={k}
-                side="output"
-                title={bus.outputs.length > 1 ? `Output ${k + 1}` : "Output"}
-                tap={tap}
-                devices={devices}
-                error={k === 0 ? view.status.output_errors[String(number)] : undefined}
-                onChange={(t) =>
-                  setBus({ ...bus, outputs: t ? (bus.outputs.length ? bus.outputs.map((x, j) => (j === k ? t : x)) : [t]) : bus.outputs.filter((_, j) => j !== k) })
-                }
-                onRemove={bus.outputs.length > 1 ? () => setBus({ ...bus, outputs: bus.outputs.filter((_, j) => j !== k) }) : undefined}
-              />
+            <h3 className="section-title">
+              <span>
+                <ArrowUpFromLine size={13} /> Outputs
+              </span>
+            </h3>
+            {bus.outputs.map((output, k) => (
+              <div className="bus-tap" key={k}>
+                <div className="bus-tap-head">
+                  <strong>{bus.outputs.length > 1 ? `Output ${k + 1}` : "Output"}</strong>
+                  <button className="icon-btn" onClick={() => remove("outputs", k)} title="Remove this output">
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+                <TapEditor
+                  side="output"
+                  tap={output}
+                  view={view}
+                  devices={devices}
+                  error={outputError(output.device_id)}
+                  onChange={(t) => set("outputs", k, { ...output, ...t })}
+                  onRename={multi ? (id) => void rename(id) : undefined}
+                />
+                <div className="bus-tap-volume">
+                  <span className="muted small">Volume</span>
+                  <Fader
+                    value={output.volume_db}
+                    onChange={(volume_db) =>
+                      // Older servers have one fader for every output.
+                      setBus((b) => ({ ...b, outputs: b.outputs.map((x, j) => (j === k || !multi ? { ...x, volume_db } : x)) }))
+                    }
+                  />
+                </div>
+              </div>
             ))}
-            {bus.outputs.length > 0 && bus.outputs.length < 8 && (
+            {!bus.outputs.length && <p className="muted small">Nothing plays this bus on a device (the stream can still use it).</p>}
+            {bus.outputs.length < MAX_TAPS && (
               <button
-                className="btn btn-small bus-add-output"
+                className="btn btn-small bus-add-tap"
                 onClick={() => {
-                  const d = devices.find((x) => x.output_channels > 0 && !bus.outputs.some((o) => o.device_id === x.id)) ?? devices.find((x) => x.output_channels > 0);
-                  if (!d) return;
-                  const stereo = d.output_channels >= 2;
-                  setBus({ ...bus, outputs: [...bus.outputs, { device_id: d.id, mode: stereo ? "stereo" : "mono", channels: stereo ? [0, 1] : [0] }] });
+                  const t = newTap(devices, "output", bus.outputs);
+                  if (t) setBus({ ...bus, outputs: [...bus.outputs, { ...t, volume_db: multi ? 0 : (bus.outputs[0]?.volume_db ?? 0) }] });
                 }}
-                title="Send this bus to another device too (each gets the whole mix)"
+                title="Each output gets the whole mix"
               >
-                <Plus size={13} /> Add another output
+                <Plus size={13} /> Add output
               </button>
             )}
             <div className="bus-settings-level">
-              <div className="bus-settings-meter">
-                <span className="muted small">Volume</span>
-                <Fader value={bus.volume_db} onChange={(volume_db) => setBus((b) => ({ ...b, volume_db }))} />
-                <Meter levels={meters.buses[number - 1]} vertical={false} length={220} />
-              </div>
+              <span className="muted small">Bus level</span>
+              <Meter levels={meters.buses[number - 1]} vertical={false} length="fill" />
             </div>
           </div>
         </div>
