@@ -122,9 +122,9 @@ export default function Touch() {
           ) : (
             <SongsView onOpen={() => open("show")} />
           ))}
-        {tab === "bible" && <BibleWidget config={{}} setConfig={() => undefined} w={4} h={8} cell={100} />}
+        {tab === "bible" && <BibleWidget config={{}} setConfig={() => undefined} w={4} h={8} cell={100} width={400} height={800} />}
         {tab === "clear" && <ClearView />}
-        {tab === "macros" && <MacrosWidget w={4} cell={100} />}
+        {tab === "macros" && <MacrosWidget width={400} height={600} />}
         {tab === "timers" && <WidgetView type="timers" />}
         {tab === "audio" && <AudioView />}
         {tab === "stream" && <StreamView />}
@@ -169,7 +169,7 @@ function WidgetView({ type, initial = {} }: { type: string; initial?: Record<str
       return next;
     });
   const def = widgetDef(type);
-  return <div className="touch-widget">{def?.render({ config, setConfig, w: 4, h: 6, cell: 100 })}</div>;
+  return <div className="touch-widget">{def?.render({ config, setConfig, w: 4, h: 6, cell: 100, width: 400, height: 600 })}</div>;
 }
 
 // ---------------- show ----------------
@@ -211,7 +211,7 @@ function ShowView() {
     <div className="touch-show">
       <div className="touch-show-head">
         <div className="touch-show-title">
-          {isLive && <span className="wg-live-dot" />}
+          <span className={`wg-live-dot${isLive ? "" : " off"}`} />
           <strong>{title || "Nothing selected"}</strong>
         </div>
         {presentation && arrangements.length > 1 && (
@@ -301,7 +301,7 @@ function SongsView({ onOpen }: { onOpen: () => void }) {
         <div style={{ paddingTop: shown.before, paddingBottom: shown.after }}>
           {songs.presentations.slice(shown.first, shown.last).map((p, i) => (
             <div key={p.id} ref={i === 0 ? shown.firstRow : undefined} className={`touch-row${p.id === songs.selectedId ? " active" : ""}`} onClick={() => open(p.id)}>
-              {p.id === liveId && <span className="wg-live-dot" />}
+              <span className={`wg-live-dot${p.id === liveId ? "" : " off"}`} />
               <span className="grow">
                 {p.title}
                 {songs.source?.type !== "library" && p.library_name && <small>{p.library_name}</small>}
@@ -332,7 +332,7 @@ function ClearView() {
     <div className="touch-clear">
       {can(mode, "stage") && (
         <div className="touch-clear-buttons">
-          <ClearWidget h={8} cell={100} />
+          <ClearWidget width={100} height={800} />
         </div>
       )}
       <Section title={can(mode, "stage") ? "Props" : undefined}>

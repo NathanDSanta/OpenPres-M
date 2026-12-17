@@ -1,4 +1,4 @@
-import { Check, Copy, FolderInput, ListPlus, Megaphone, Palette, Pencil, Play, Presentation as PresentationIcon, Search, Trash2 } from "lucide-react";
+import { Check, Copy, FolderInput, ListPlus, Megaphone, Palette, Pencil, Play, Plus, Presentation as PresentationIcon, Search, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { libraryApi, markChanged, playlistApi, presenterApi, themesApi, useLive } from "@/api";
 import { useMenu, divider, type MenuEntry } from "@/components/ui/Menu";
@@ -24,6 +24,8 @@ interface PresentationListProps {
   onQueryChange: (query: string) => void;
   onSelect: (id: string) => void;
   onPresent: (id: string) => void;
+  /** Makes a new song where this list is. */
+  onNew?: () => void;
 }
 
 /** Layer menu (presentation vs announcements), like the group picker. */
@@ -73,7 +75,7 @@ export function useWindow(count: number) {
   return { scroller, firstRow, first, last, before: first * rowHeight, after: (count - last) * rowHeight };
 }
 
-export default function PresentationList({ presentations, selectedId, loading, hasSource, query, showLibrary, libraryId, playlist, onQueryChange, onSelect, onPresent }: PresentationListProps) {
+export default function PresentationList({ presentations, selectedId, loading, hasSource, query, showLibrary, libraryId, playlist, onQueryChange, onSelect, onPresent, onNew }: PresentationListProps) {
   const menu = useMenu();
   const [over, setOver] = useState<number | null>(null);
   const listId = playlist?.playlist.id;
@@ -161,6 +163,11 @@ export default function PresentationList({ presentations, selectedId, loading, h
           <input value={query} onChange={(e) => onQueryChange(e.target.value)} placeholder="Search songs" title="Accents and punctuation are ignored" aria-label="Search presentations" />
         </label>
         <span className="presentation-count">{presentations.length}</span>
+        {onNew && (
+          <button className="icon-btn" onClick={onNew} title="New song" aria-label="New song">
+            <Plus size={14} />
+          </button>
+        )}
       </header>
 
       <div className="presentation-list" ref={shown.scroller}>

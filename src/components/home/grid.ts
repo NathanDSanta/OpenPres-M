@@ -1,7 +1,20 @@
 export const GAP = 8;
-export const MAX_SPAN = 4;
 /** Below this the widgets get unusable; the grid scrolls instead. */
 export const MIN_CELL = 72;
+
+/** Widgets shorter than this drop their title bar (like a phone's small widgets) for room. */
+export const HEADLESS_BELOW = 120;
+const HEAD = 26;
+const PAD = 8;
+
+/**
+ * The room a widget's content gets, in pixels, for a widget of `width` x `height`: inside the
+ * frame, the padding and the title bar (if it has one).
+ */
+export function bodySize(width: number, height: number, head: boolean, bare = false): { width: number; height: number } {
+  const pad = bare ? 0 : PAD;
+  return { width: Math.max(0, width - 2 - 2 * pad), height: Math.max(0, height - 2 - (head ? HEAD + PAD : 2 * pad)) };
+}
 
 export interface WidgetInstance {
   id: string;

@@ -120,3 +120,8 @@
   font-size: 11px;
   white-space: pre-wrap;
 }
+
+/* Below YouTube's minimum bitrate. */
+.live-warning {
+  color: #ffd9a0;
+}
