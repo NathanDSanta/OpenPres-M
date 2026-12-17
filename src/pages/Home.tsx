@@ -7,7 +7,7 @@ import Modal from "@/components/ui/Modal";
 import { Toggle } from "@/components/ui/Toggle";
 import { WIDGETS, widgetDef } from "@/components/home/widgets";
 import WidgetPalette from "@/components/home/WidgetPalette";
-import { GAP, MAX_SPAN, cellSize, findSpot, fits, isFree, placeOver, shownWidgets, spanPx, upgrade, type Rect, type WidgetInstance, type Workspace } from "@/components/home/grid";
+import { GAP, HEADLESS_BELOW, bodySize, cellSize, findSpot, fits, isFree, placeOver, shownWidgets, spanPx, upgrade, type Rect, type WidgetInstance, type Workspace } from "@/components/home/grid";
 import { useAutosave } from "@/hooks/useAutosave";
 import { contextEntries } from "@/components/global/ContextMenu";
 import { newId } from "@/lib/scene/defaults";
@@ -246,13 +246,11 @@ export default function Home() {
     const dx = Math.round((e.clientX - drag.startX) / stepX);
     const dy = Math.round((e.clientY - drag.startY) / stepY);
     const s = drag.start;
-    const def = widgetDef(workspace.widgets.find((x) => x.id === drag.id)?.type ?? "");
-    const [minW, minH] = def?.min ?? [1, 1];
-    const [maxW, maxH] = def?.max ?? [MAX_SPAN, MAX_SPAN];
+    // Any size that fits the grid: each widget lays itself out for the room it gets.
     const target: Rect =
       drag.mode === "move"
         ? { ...s, x: s.x + dx, y: s.y + dy }
-        : { ...s, w: Math.max(minW, Math.min(maxW, s.w + dx)), h: Math.max(minH, Math.min(maxH, s.h + dy)) };
+        : { ...s, w: Math.max(1, Math.min(cols - s.x, s.w + dx)), h: Math.max(1, Math.min(rows - s.y, s.h + dy)) };
     const valid = fits(target, cols, rows) && isFree(target, visible, drag.id);
     if (target.x !== drag.target.x || target.y !== drag.target.y || target.w !== drag.target.w || target.h !== drag.target.h || valid !== drag.valid) {
       setDrag({ ...drag, target, valid });
@@ -420,9 +418,10 @@ export default function Home() {
           {visible.map((widget) => {
             const def = widgetDef(widget.type);
             const Icon = def?.icon;
-            // Layouts saved before a widget got a size limit draw it within the limit.
-            const shown = { ...widget, w: Math.min(widget.w, def?.max?.[0] ?? widget.w), h: Math.min(widget.h, def?.max?.[1] ?? widget.h) };
-            const props = { config: widget.config, setConfig: (p: Record<string, unknown>) => setConfig(widget.id, p), w: shown.w, h: shown.h, cell };
+            const box = pos(widget);
+            // Short widgets drop the title bar (it's back while editing, for the tools).
+            const head = editing || (!def?.bare && box.height >= HEADLESS_BELOW);
+            const props = { config: widget.config, setConfig: (p: Record<string, unknown>) => setConfig(widget.id, p), w: widget.w, h: widget.h, cell, ...bodySize(box.width, box.height, head, def?.bare) };
             return (
               <article
                 key={widget.id}
@@ -439,11 +438,12 @@ export default function Home() {
                     { key: "w-remove", label: "Remove this widget", icon: <Trash2 size={13} />, danger: true, onSelect: () => setWidgets(workspace.widgets.filter((x) => x.id !== widget.id)) },
                   ])
                 }
-                className={`home-widget${drag?.id === widget.id ? " dragging" : ""}${def?.bare ? " bare" : ""}`}
-                style={pos(shown)}
+                className={`home-widget${drag?.id === widget.id ? " dragging" : ""}${def?.bare ? " bare" : ""}${head ? "" : " headless"}`}
+                aria-label={def?.title}
+                style={box}
                 onPointerDown={(e) => editing && onPointerDown(e, widget, "move")}
               >
-                {(!def?.bare || editing) && (
+                {head && (
                   <header className="home-widget-head">
                     {Icon && <Icon size={13} />}
                     <span>{def?.title ?? widget.type}</span>
@@ -483,7 +483,7 @@ export default function Home() {
             </button>
           }
         >
-          {settingsDef.settings({ config: settingsWidget.config, setConfig: (p) => setConfig(settingsWidget.id, p), w: settingsWidget.w, h: settingsWidget.h, cell })}
+          {settingsDef.settings({ config: settingsWidget.config, setConfig: (p) => setConfig(settingsWidget.id, p), w: settingsWidget.w, h: settingsWidget.h, cell, width: 0, height: 0 })}
         </Modal>
       )}
       {presetDialog && (

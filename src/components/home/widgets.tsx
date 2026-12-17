@@ -35,6 +35,8 @@ import {
   Timer,
   Video,
   VideoOff,
+  Volume2,
+  VolumeX,
   Wallpaper,
   Zap,
 } from "lucide-react";
@@ -46,6 +48,7 @@ import {
   libraryApi,
   liveApi,
   markChanged,
+  markTopicsChanged,
   mediaApi,
   playlistApi,
   presenterApi,
@@ -65,11 +68,13 @@ import { can } from "@/lib/manager";
 import ClearWidget from "./ClearWidget";
 import LiveSlidesWidget from "./LiveSlidesWidget";
 import ScreenPresetsWidget from "./ScreenPresetsWidget";
-import BackgroundsWidget from "./BackgroundsWidget";
+import BackgroundsWidget, { BackgroundsSettings } from "./BackgroundsWidget";
 import DashboardsWidget from "./DashboardsWidget";
 import Transport from "@/components/media/Transport";
 import { BusStrip } from "@/components/audio/BusStrip";
-import Select from "@/components/ui/Select";
+import Select, { type SelectOption } from "@/components/ui/Select";
+import { Meter } from "@/components/ui/audio";
+import { useMeters } from "@/hooks/useMeters";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { contextEntries } from "@/components/global/ContextMenu";
 import { addToPlaylist, moveInPlaylist, renamePresentation, setSung } from "@/lib/presentations";
@@ -79,7 +84,7 @@ import { useScene, useNow } from "@/hooks/useScene";
 import { formatClock, formatDuration, timerValue } from "@/lib/format";
 import { search } from "@/lib/search";
 import { notifyError, useDialogs } from "@/state/Dialogs";
-import type { PlayerSlot, PresenterTarget } from "@/types";
+import type { AudioView, PlayerSlot, PresenterTarget } from "@/types";
 
 export interface WidgetProps {
   config: Record<string, unknown>;
@@ -88,6 +93,12 @@ export interface WidgetProps {
   h: number;
   /** Size of one grid square in pixels. */
   cell: number;
+  /**
+   * The room for the widget's content in pixels. Widgets lay themselves out for it, like a
+   * phone's widgets: the essentials when small, more controls and information when bigger.
+   */
+  width: number;
+  height: number;
 }
 
 export interface WidgetDef {
@@ -95,10 +106,8 @@ export interface WidgetDef {
   title: string;
   description: string;
   icon: typeof Play;
+  /** Its size when added; it can be resized to any size. */
   size: [number, number];
-  min?: [number, number];
-  /** The largest it can be resized to. */
-  max?: [number, number];
   render: (props: WidgetProps) => ReactNode;
   /** Settings shown in edit mode. */
   settings?: (props: WidgetProps) => ReactNode;
@@ -117,21 +126,23 @@ const run = (p: Promise<unknown>) =>
 const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
 const num = (v: unknown, fallback: number) => (typeof v === "number" ? v : fallback);
 
-/** Labels next to icons only when the widget is wide enough for them. */
-const wideEnough = (w: number, cell: number, px = 200) => w * cell + (w - 1) * 8 >= px;
+/** One row of controls is all that fits: the widget is a single short square or strip. */
+const isShort = (height: number) => height < 100;
 
 // ---------------- presentation control ----------------
 
-function PresenterWidget({ config, w, h, cell }: WidgetProps) {
+function PresenterWidget({ config, width, height }: WidgetProps) {
   const target = str(config.target, "all") as PresenterTarget;
   const { data } = useLive(() => presenterApi.getState(), [], SHOW_TOPICS);
   const { data: bible } = useLive(() => bibleApi.live(), [], SHOW_TOPICS);
   const layers = target === "all" ? (["slides", "announcements"] as const) : ([target] as const);
   const active = layers.map((l) => ({ layer: l, state: data?.[l] ?? null }));
   const main = active.find((a) => a.state)?.state ?? null;
-  const labels = wideEnough(w, cell, 240);
+  const short = isShort(height);
+  const labels = width >= 220;
+  const titled = width >= 200 || height >= 100;
   // Big enough: what's on screen now and what comes next, to follow along.
-  const roomy = w >= 3 && h >= 3;
+  const roomy = width >= 300 && height >= 300;
   const { data: slides } = useLive(
     () => (roomy && main ? libraryApi.getSlides(main.presentation_id, main.arrangement) : Promise.resolve(null)),
     [roomy, main?.presentation_id, main?.arrangement],
@@ -139,16 +150,51 @@ function PresenterWidget({ config, w, h, cell }: WidgetProps) {
   );
   const now = main ? slides?.slides[main.slide_index] : undefined;
   const next = main ? slides?.slides[main.slide_index + 1] : undefined;
+  const count = main && (
+    <span className="wg-big">
+      {main.slide_index + 1}
+      <small>/{main.total_slides}</small>
+    </span>
+  );
+  const prev = (
+    <button className="btn wg-step" onClick={() => run(presenterApi.previous(target))} title="Previous (← key)">
+      <ChevronLeft size={22} />
+    </button>
+  );
+  const forward = (
+    <button className="btn wg-step btn-primary" onClick={() => run(presenterApi.next(target))} title="Next (→ key)">
+      <ChevronRight size={22} />
+    </button>
+  );
+  const clear = (
+    <button className="btn btn-small btn-danger wg-clear" onClick={() => run(presenterApi.clear(target))} title="Clear">
+      <Eraser size={13} />
+      {labels && !short && " Clear"}
+    </button>
+  );
+  // One strip: where it is (when there's room), the arrows and clear side by side.
+  if (short) {
+    return (
+      <div className="wg-presenter short">
+        {width >= 200 && (
+          <div className="wg-presenter-status" title={main?.title}>
+            {count ?? <span className="wg-sub">Nothing live</span>}
+            {main && width >= 360 && <span className="wg-sub">{main.title}</span>}
+          </div>
+        )}
+        {prev}
+        {forward}
+        {clear}
+      </div>
+    );
+  }
   return (
     <div className="wg-presenter">
       <div className="wg-presenter-status">
         {main ? (
           <>
-            <span className="wg-big">
-              {main.slide_index + 1}
-              <small>/{main.total_slides}</small>
-            </span>
-            {(w > 1 || h > 1) && (
+            {count}
+            {titled && (
               <span className="wg-sub" title={main.title}>
                 {main.title}
               </span>
@@ -157,13 +203,13 @@ function PresenterWidget({ config, w, h, cell }: WidgetProps) {
         ) : (
           <span className="wg-sub">Nothing live</span>
         )}
-        {target === "all" && bible && (w > 1 || h > 1) && (
+        {target === "all" && bible && titled && (
           <span className="wg-bible-live" title="On the Bible layer (the arrows move it when it was shown last)">
             <BookOpen size={12} /> {bible.label}
           </span>
         )}
       </div>
-      {target === "all" && w > 1 && h > 1 && (
+      {target === "all" && width >= 200 && height >= 130 && (
         <div className="wg-layers">
           {active.map(({ layer, state }) => (
             <span key={layer} className={state ? "on" : ""}>
@@ -186,17 +232,10 @@ function PresenterWidget({ config, w, h, cell }: WidgetProps) {
         </div>
       )}
       <div className={`wg-presenter-buttons${roomy ? " big" : ""}`}>
-        <button className="btn wg-step" onClick={() => run(presenterApi.previous(target))} title="Previous (← key)">
-          <ChevronLeft size={22} />
-        </button>
-        <button className="btn wg-step btn-primary" onClick={() => run(presenterApi.next(target))} title="Next (→ key)">
-          <ChevronRight size={22} />
-        </button>
+        {prev}
+        {forward}
       </div>
-      <button className="btn btn-small btn-danger wg-clear" onClick={() => run(presenterApi.clear(target))} title="Clear">
-        <Eraser size={13} />
-        {labels && " Clear"}
-      </button>
+      {clear}
     </div>
   );
 }
@@ -392,7 +431,7 @@ function PlaylistWidget({ config, setConfig }: WidgetProps) {
   );
 }
 
-function LibraryWidget({ config, setConfig, w, h, cell }: WidgetProps) {
+function LibraryWidget({ config, setConfig, width, height }: WidgetProps) {
   const { data: libraries } = useLive(() => libraryApi.listLibraries(), [], ["libraries"]);
   const lib = str(config.libraryId);
   const { data } = useLive(() => (lib ? libraryApi.listPresentations(lib) : libraryApi.listAllPresentations()), [lib], LIBRARY_TOPICS, { minGapMs: LIST_GAP_MS });
@@ -400,7 +439,9 @@ function LibraryWidget({ config, setConfig, w, h, cell }: WidgetProps) {
   const [query, setQuery] = useState("");
   const results = useMemo(() => search(data ?? [], query, (p) => p.title).slice(0, 200), [data, query]);
   const liveIds = [live?.slides?.presentation_id, live?.announcements?.presentation_id].filter(Boolean) as string[];
-  const stacked = !wideEnough(w, cell, 300);
+  const stacked = width < 280;
+  // A short, narrow one keeps the search (it looks in every library).
+  const withLibraries = !stacked || !isShort(height);
   const searchBox = (
     <label className="wg-search">
       <Search size={13} />
@@ -408,9 +449,9 @@ function LibraryWidget({ config, setConfig, w, h, cell }: WidgetProps) {
     </label>
   );
   const librarySelect = <Select small value={lib} options={[{ value: "", label: "All libraries" }, ...(libraries ?? []).map((l) => ({ value: l.id, label: l.name }))]} onChange={(libraryId) => setConfig({ libraryId })} />;
-  const rows = <SongRows liveIds={liveIds} items={results.map((p) => ({ id: p.id, title: p.title, hint: lib ? undefined : p.library_name }))} />;
+  const rows = <SongRows liveIds={liveIds} items={results.map((p) => ({ id: p.id, title: p.title, hint: lib || width < 200 ? undefined : p.library_name }))} />;
   // Tall: the library on top, the songs, and the search at the bottom, near the hands.
-  if (h >= 4) {
+  if (height >= 300) {
     return (
       <div className="wg-column wg-library-tall">
         {librarySelect}
@@ -422,15 +463,10 @@ function LibraryWidget({ config, setConfig, w, h, cell }: WidgetProps) {
   return (
     <div className="wg-column">
       <div className={stacked ? "wg-column wg-tight" : "wg-row"}>
-        <label className="wg-search">
-          <Search size={13} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" />
-        </label>
-        <div className={stacked ? "" : "wg-row-select"}>
-          <Select small value={lib} options={[{ value: "", label: "All libraries" }, ...(libraries ?? []).map((l) => ({ value: l.id, label: l.name }))]} onChange={(libraryId) => setConfig({ libraryId })} />
-        </div>
+        {searchBox}
+        {withLibraries && <div className={stacked ? "" : "wg-row-select"}>{librarySelect}</div>}
       </div>
-      <SongRows liveIds={liveIds} items={results.map((p) => ({ id: p.id, title: p.title, hint: lib ? undefined : p.library_name }))} />
+      {rows}
     </div>
   );
 }
@@ -456,7 +492,7 @@ function PreviewWidget({ config, setConfig }: WidgetProps) {
 }
 
 /** The video inputs set up in OpenPres (not every camera the computer has). */
-function VideoInputWidget({ h }: WidgetProps) {
+function VideoInputWidget({ height }: WidgetProps) {
   const { data: inputs } = useLive(() => devicesApi.inputs(), [], ["devices", "video-inputs"]);
   const { data: cams } = useLive(() => devicesApi.listVideo(), [], ["devices", "video-inputs"]);
   const { data: live } = useLive(() => liveApi.get(), [], SHOW_TOPICS);
@@ -464,7 +500,7 @@ function VideoInputWidget({ h }: WidgetProps) {
   const connected = new Set((cams ?? []).map((c) => c.id));
   return (
     <div className="wg-column">
-      {current && h > 1 && <img className="wg-camera" src={cameraMjpegUrl(current, { w: 640, fps: 15 })} alt="Live camera" />}
+      {current && height >= 150 && <img className="wg-camera" src={cameraMjpegUrl(current, { w: 640, fps: 15 })} alt="Live camera" />}
       <div className="wg-list">
         {(inputs ?? []).map((input) => {
           const on = input.device_id === current;
@@ -500,24 +536,53 @@ function widgetBuses(config: Record<string, unknown>): number[] {
 /** `bus` stays the first one, so an older manager still shows that. */
 const busesPatch = (buses: number[]) => ({ buses, bus: buses[0] });
 
-function BusWidget({ config, setConfig }: WidgetProps) {
+function BusWidget({ config, setConfig, height }: WidgetProps) {
   const { data: view, setData } = useLive(() => audioApi.get(), [], ["audio", "devices"]);
   const buses = useBuses(view);
   if (!view) return null;
   const list = widgetBuses(config);
+  const choose = (i: number) => (v: string) => setConfig(busesPatch(list.map((n, j) => (j === i ? Number(v) : n))));
+  // Too short for the strip: a row per bus with its meter and mute.
+  if (height < 260) {
+    return (
+      <div className="wg-list wg-bus-rows">
+        {list.map((number, i) => (
+          <BusRow key={i} number={number} view={view} options={buses.options(number)} onChoose={choose(i)} onChange={setData} />
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="wg-buses">
       {list.map((number, i) => (
         <div className="wg-column" key={i}>
-          <Select
-            small
-            value={String(number)}
-            options={buses.options(number)}
-            onChange={(v) => setConfig(busesPatch(list.map((n, j) => (j === i ? Number(v) : n))))}
-          />
+          <Select small value={String(number)} options={buses.options(number)} onChange={choose(i)} />
           <BusStrip number={number} view={view} compact onChange={setData} />
         </div>
       ))}
+    </div>
+  );
+}
+
+function BusRow({ number, view, options, onChoose, onChange }: { number: number; view: AudioView; options: SelectOption[]; onChoose: (v: string) => void; onChange: (next: AudioView) => void }) {
+  const meters = useMeters();
+  const bus = view.config.buses[number - 1];
+  if (!bus) return null;
+  const mute = () =>
+    void audioApi
+      .setLevels(number, { muted: !bus.muted })
+      .then((next) => {
+        onChange(next);
+        markTopicsChanged(["audio"]);
+      })
+      .catch(notifyError);
+  return (
+    <div className={`wg-bus-row${bus.muted ? " muted" : ""}`}>
+      <Select small value={String(number)} options={options} onChange={onChoose} />
+      <Meter levels={meters.buses[number - 1]} vertical={false} length="fill" />
+      <button className={`btn btn-small btn-icon mute-btn${bus.muted ? " on" : ""}`} onClick={mute} title={bus.muted ? "Unmute" : "Mute"}>
+        {bus.muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+      </button>
     </div>
   );
 }
@@ -560,11 +625,12 @@ function useServerOffset() {
   return { player: data, offset };
 }
 
-function MediaWidget({ config, setConfig, h }: WidgetProps) {
+function MediaWidget({ config, setConfig, height }: WidgetProps) {
   const slot = str(config.slot, "audio") as PlayerSlot;
   const { player, offset } = useServerOffset();
   return (
-    <div className="wg-column">
+    <div className="wg-column wg-media">
+      {/* Short: the player alone (which one is in the widget's settings). */}
       <div className="btn-group wg-tabs">
         <button className={`btn btn-small${slot === "visual" ? " btn-active" : ""}`} onClick={() => setConfig({ slot: "visual" })}>
           Media
@@ -573,7 +639,23 @@ function MediaWidget({ config, setConfig, h }: WidgetProps) {
           Audio
         </button>
       </div>
-      <Transport slot={slot} player={player} offset={offset} compact showVolume={h > 1} />
+      <Transport slot={slot} player={player} offset={offset} compact showVolume={height >= 130} />
+    </div>
+  );
+}
+
+function MediaSettings({ config, setConfig }: WidgetProps) {
+  return (
+    <div className="field">
+      <label>Plays</label>
+      <Select
+        value={str(config.slot, "audio")}
+        options={[
+          { value: "visual", label: "Media (pictures and videos on the screens)" },
+          { value: "audio", label: "Audio" },
+        ]}
+        onChange={(slot) => setConfig({ slot })}
+      />
     </div>
   );
 }
@@ -620,12 +702,14 @@ function MediaFolderWidget({ config, setConfig }: WidgetProps) {
 
 // ---------------- time ----------------
 
-function ClockWidget({ config, w, h, cell }: WidgetProps) {
+function ClockWidget({ config, width, height }: WidgetProps) {
   const now = useNow(500);
-  const size = Math.max(14, Math.min((w * cell) / 5.5, (h * cell) / 2.2));
+  const text = formatClock(new Date(now), str(config.format, "HH:mm:ss"));
+  // As big as the room allows (digits are about 0.6 em wide).
+  const size = Math.max(12, Math.min(width / (Math.max(4, text.length) * 0.62), height / 1.25));
   return (
     <div className="wg-clock" style={{ fontSize: `${size}px` }}>
-      {formatClock(new Date(now), str(config.format, "HH:mm:ss"))}
+      {text}
     </div>
   );
 }
@@ -696,13 +780,13 @@ function PropsWidget({ config, setConfig }: WidgetProps) {
 
 // ---------------- stream ----------------
 
-function StreamWidget({ w, cell }: WidgetProps) {
+function StreamWidget({ width, height }: WidgetProps) {
   const { data: status } = useLive(() => streamApi.status(), [], ["stream"]);
   const now = useNow(500);
   const running = !!status?.running;
-  const labels = wideEnough(w, cell, 120);
+  const labels = width >= 100;
   return (
-    <div className="wg-stream">
+    <div className={`wg-stream${isShort(height) && width >= 200 ? " row" : ""}`}>
       {running && status?.started_at_ms ? (
         <span className="badge-live">
           {status.streaming ? "LIVE" : "REC"} {formatDuration(now - status.started_at_ms, "H:mm:ss")}
@@ -725,24 +809,23 @@ const bus: Omit<WidgetDef, "type"> = {
   description: "Volume, gain, mute and meter of one or more buses",
   icon: SlidersVertical,
   size: [1, 2],
-  min: [1, 2],
   render: (p) => <BusWidget {...p} />,
   settings: (p) => <BusSettings {...p} />,
 };
 
 export const WIDGETS: WidgetDef[] = [
   { type: "presenter", title: "Presentation control", description: "Previous / next / clear (also the arrow keys)", icon: Presentation, size: [2, 2], render: (p) => <PresenterWidget {...p} />, settings: (p) => <PresenterSettings {...p} /> },
-  { type: "clear", title: "Clear", description: "Clear groups, and every layer in the order they stack", icon: Eraser, size: [1, 3], min: [1, 2], max: [1, 8], render: (p) => <ClearWidget {...p} /> },
+  { type: "clear", title: "Clear", description: "Clear groups, and every layer in the order they stack", icon: Eraser, size: [1, 3], render: (p) => <ClearWidget {...p} /> },
   { type: "playlist", title: "Playlist songs", description: "Double-click a song of a playlist to present it; drop songs here to add them", icon: ListMusic, size: [2, 2], render: (p) => <PlaylistWidget {...p} /> },
   { type: "library", title: "Library songs", description: "Search libraries; double-click to present", icon: Music2, size: [2, 2], render: (p) => <LibraryWidget {...p} /> },
-  { type: "slides", title: "Live slides", description: "The live presentation's slides as they look; switch its arrangement", icon: Layers, size: [3, 3], min: [1, 2], render: (p) => <LiveSlidesWidget {...p} /> },
+  { type: "slides", title: "Live slides", description: "The live presentation's slides as they look; switch its arrangement", icon: Layers, size: [3, 3], render: (p) => <LiveSlidesWidget {...p} /> },
   { type: "bible", title: "Bible", description: "Type a reference, pick verses from the chapter, step through them", icon: BookOpen, size: [2, 3], render: (p) => <BibleWidget {...p} /> },
   { type: "preview", title: "Screen preview", description: "Watch any virtual screen", icon: MonitorPlay, size: [2, 2], bare: true, render: (p) => <PreviewWidget {...p} /> },
   { type: "video-input", title: "Video input", description: "Put one of the video inputs on the video layer", icon: Video, size: [1, 2], render: (p) => <VideoInputWidget {...p} /> },
   { type: "bus", ...bus },
   { type: "audio-input", ...bus, hidden: true },
   { type: "audio-output", ...bus, hidden: true },
-  { type: "media", title: "Media player", description: "Scrub, pause, previous/next and clear", icon: Clapperboard, size: [2, 1], min: [2, 1], render: (p) => <MediaWidget {...p} /> },
+  { type: "media", title: "Media player", description: "Scrub, pause, previous/next and clear", icon: Clapperboard, size: [2, 1], render: (p) => <MediaWidget {...p} />, settings: (p) => <MediaSettings {...p} /> },
   { type: "media-playlist", title: "Media folder", description: "Double-click an item of a media folder to play it", icon: FolderOpen, size: [2, 2], render: (p) => <MediaFolderWidget {...p} /> },
   { type: "props", title: "Props", description: "Turn props on and off (this mode's collections)", icon: Shapes, size: [2, 2], render: (p) => <PropsWidget {...p} /> },
   { type: "timers", title: "Timers", description: "Start, pause and reset timers", icon: Timer, size: [2, 1], render: () => <TimersWidget /> },
@@ -760,9 +843,9 @@ export const WIDGETS: WidgetDef[] = [
       </div>
     ),
   },
-  { type: "macros", title: "Macros", description: "The admin's macros: several steps from one button", icon: Zap, size: [2, 1], min: [1, 1], render: (p) => <MacrosWidget {...p} /> },
-  { type: "screen-presets", title: "Screen presets", description: "Switch each screen between the admin's layer presets", icon: MonitorCog, size: [2, 2], min: [1, 1], render: () => <ScreenPresetsWidget /> },
-  { type: "backgrounds", title: "Backgrounds", description: "Change the background of one screen or all of them", icon: Wallpaper, size: [2, 3], min: [2, 2], render: (p) => <BackgroundsWidget {...p} /> },
+  { type: "macros", title: "Macros", description: "The admin's macros: several steps from one button", icon: Zap, size: [2, 1], render: (p) => <MacrosWidget {...p} /> },
+  { type: "screen-presets", title: "Screen presets", description: "Switch each screen between the admin's layer presets", icon: MonitorCog, size: [2, 2], render: (p) => <ScreenPresetsWidget {...p} /> },
+  { type: "backgrounds", title: "Backgrounds", description: "Change the background of one screen or all of them", icon: Wallpaper, size: [2, 3], render: (p) => <BackgroundsWidget {...p} />, settings: (p) => <BackgroundsSettings {...p} /> },
   { type: "dashboards", title: "Dashboards", description: "Switch between this mode's dashboards", icon: LayoutDashboard, size: [1, 1], render: (p) => <DashboardsWidget {...p} /> },
   { type: "stream", title: "Stream", description: "Go live / stop with the elapsed time", icon: Radio, size: [1, 1], render: (p) => <StreamWidget {...p} /> },
 ];
