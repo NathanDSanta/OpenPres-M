@@ -29,6 +29,7 @@ import {
   useLive,
 } from "@/api";
 import Select, { type SelectOption } from "@/components/ui/Select";
+import { Toggle } from "@/components/ui/Toggle";
 import { Recorder } from "@/components/settings/Keybindings";
 import { saveLabel, useAutosave } from "@/hooks/useAutosave";
 import { CLEAR_LAYERS } from "@/lib/clearLayers";
@@ -427,6 +428,7 @@ function MacroEditor({
   const running = status?.running.includes(macro.id) ?? false;
   const runs = (status?.recent ?? []).filter((r) => r.macro_id === macro.id).slice(0, 5);
   const Icon = macroIcon(macro.icon);
+  const on = macro.enabled !== false;
 
   const setSteps = (steps: MacroStep[]) => onChange({ ...macro, steps });
   const setTriggers = (triggers: MacroTrigger[]) => onChange({ ...macro, triggers });
@@ -461,6 +463,12 @@ function MacroEditor({
         </button>
         <input className="input macro-name" value={macro.name} maxLength={40} readOnly={readOnly} onChange={(e) => onChange({ ...macro, name: e.target.value })} aria-label="Name" />
         <div className="macro-head-actions">
+          {status?.can_disable && (
+            <label className={`macro-switch${on ? "" : " off"}`} title={on ? "It starts by itself. Switch it off to only run it by hand." : "Off: it only runs when it's run. Its settings are kept."}>
+              <Toggle checked={on} disabled={readOnly} onChange={(enabled) => onChange({ ...macro, enabled })} small />
+              {on ? "On" : "Off"}
+            </label>
+          )}
           {running ? (
             <button className="btn btn-small" onClick={() => void macrosApi.stop(macro.id).then(markChanged).catch(notifyError)}>
               <Square size={13} /> Stop
@@ -507,7 +515,7 @@ function MacroEditor({
         )}
 
         <h3 className="macro-section">Starts</h3>
-        <div className="macro-starts">
+        <div className={`macro-starts${on ? "" : " off"}`}>
           {macro.triggers.map((t, i) => {
             const key = `t${i}`;
             const TI = t.type === "service" ? CalendarClock : Presentation;
@@ -742,11 +750,13 @@ export default function MacrosTab({ readOnly = false, actions }: { readOnly?: bo
                 const I = macroIcon(m.icon);
                 const running = status?.running.includes(m.id);
                 return (
-                  <button
+                  <div
                     key={m.id}
-                    className={`macro-item${m.id === selected ? " active" : ""}`}
+                    className={`macro-item${m.id === selected ? " active" : ""}${m.enabled === false ? " off" : ""}`}
                     style={{ ["--group" as string]: m.color }}
                     onClick={() => setSelected(m.id)}
+                    onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setSelected(m.id))}
+                    tabIndex={0}
                     role="option"
                     aria-selected={m.id === selected}
                     title={m.steps.map((s) => describeStep(s, macroData)).join(" → ")}
@@ -768,7 +778,16 @@ export default function MacrosTab({ readOnly = false, actions }: { readOnly?: bo
                       </span>
                       <span className="macro-item-summary">{macroStarts(m, macroData)}</span>
                     </span>
-                  </button>
+                    {status?.can_disable && (m.triggers.length > 0 || m.enabled === false) && (
+                      <Toggle
+                        checked={m.enabled !== false}
+                        disabled={readOnly}
+                        small
+                        title={m.enabled === false ? "Off: it only runs when it's run" : "On: it also starts by itself"}
+                        onChange={(enabled) => update({ ...m, enabled })}
+                      />
+                    )}
+                  </div>
                 );
               })}
             </div>

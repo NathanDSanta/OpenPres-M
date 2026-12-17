@@ -315,6 +315,7 @@ export function describeStep(step: MacroStep, data: MacroData): string {
 
 /** What starts it by itself ("30 minutes before any service"), or how it runs. */
 export function macroStarts(m: Macro, data: MacroData): string {
+  if (m.enabled === false) return "Off · only when it's run";
   return m.triggers.length ? m.triggers.map((t) => describeTrigger(t, data)).join(" · ") : "When it's run";
 }
 

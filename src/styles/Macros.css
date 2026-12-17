@@ -655,3 +655,33 @@
   padding: 0;
   border: 0;
 }
+
+/* ---- on / off ---- */
+.macro-item > .toggle {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.macro-item.off .clear-group-badge,
+.macro-item.off .macro-item-steps {
+  opacity: 0.45;
+}
+
+.macro-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 6px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.macro-switch.off {
+  color: var(--text-muted);
+}
+
+/* Off: what would start it is kept, but doesn't. */
+.macro-starts.off .macro-start {
+  opacity: 0.5;
+}
