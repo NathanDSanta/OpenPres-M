@@ -31,6 +31,7 @@ import Bible from "./pages/Bible";
 import Services from "./pages/Timers";
 import Macros from "./pages/Macros";
 import Settings from "./pages/Settings";
+import Help from "./pages/Help";
 import PresentationWindow from "./pages/PresentationWindow";
 import Viewer from "./pages/Viewer";
 import Launcher from "./pages/Launcher";
@@ -87,6 +88,7 @@ function AppShell() {
             {page("/live", <Live />)}
             <Route path="/stream" element={<Navigate to="/live" replace />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/help" element={<Help />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
