@@ -7,7 +7,7 @@ import { notifyError } from "@/state/Dialogs";
 import { LAYER_KINDS, LAYER_LABELS, matchesPreset } from "@/types";
 
 /** Every virtual screen with the screen presets it can switch to; the one it matches is lit. */
-export default function ScreenPresetsWidget() {
+export default function ScreenPresetsWidget({ width, height }: { width: number; height: number }) {
   const { data: screens } = useLive(() => screensApi.list(), [], ["screens"]);
   const { data: file } = useLive(() => screensApi.presets(), [], ["screen-presets"]);
   const presets = file?.presets ?? [];
@@ -23,7 +23,8 @@ export default function ScreenPresetsWidget() {
   if (screens && !list.length) return <div className="wg-empty muted small">Add screens in Screens.</div>;
   if (file && !presets.length) return <div className="wg-empty muted small">The admin sets up screen presets in Settings → Screen presets.</div>;
   return (
-    <div className="wg-screen-presets">
+    // Short or narrow: a line per screen, its name and presets side by side or just the presets.
+    <div className={`wg-screen-presets${height < 100 ? " short" : ""}${width < 160 ? " narrow" : ""}`}>
       {list.map((screen) => {
         const current = presets.find((p) => matchesPreset(screen, p));
         return (

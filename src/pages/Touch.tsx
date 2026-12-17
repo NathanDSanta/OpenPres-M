@@ -122,9 +122,9 @@ export default function Touch() {
           ) : (
             <SongsView onOpen={() => open("show")} />
           ))}
-        {tab === "bible" && <BibleWidget config={{}} setConfig={() => undefined} w={4} h={8} cell={100} />}
+        {tab === "bible" && <BibleWidget config={{}} setConfig={() => undefined} w={4} h={8} cell={100} width={400} height={800} />}
         {tab === "clear" && <ClearView />}
-        {tab === "macros" && <MacrosWidget w={4} cell={100} />}
+        {tab === "macros" && <MacrosWidget width={400} height={600} />}
         {tab === "timers" && <WidgetView type="timers" />}
         {tab === "audio" && <AudioView />}
         {tab === "stream" && <StreamView />}
@@ -169,7 +169,7 @@ function WidgetView({ type, initial = {} }: { type: string; initial?: Record<str
       return next;
     });
   const def = widgetDef(type);
-  return <div className="touch-widget">{def?.render({ config, setConfig, w: 4, h: 6, cell: 100 })}</div>;
+  return <div className="touch-widget">{def?.render({ config, setConfig, w: 4, h: 6, cell: 100, width: 400, height: 600 })}</div>;
 }
 
 // ---------------- show ----------------
@@ -332,7 +332,7 @@ function ClearView() {
     <div className="touch-clear">
       {can(mode, "stage") && (
         <div className="touch-clear-buttons">
-          <ClearWidget h={8} cell={100} />
+          <ClearWidget width={100} height={800} />
         </div>
       )}
       <Section title={can(mode, "stage") ? "Props" : undefined}>

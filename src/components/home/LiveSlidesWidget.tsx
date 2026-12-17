@@ -21,7 +21,7 @@ const run = (p: Promise<unknown>) => void p.then(markChanged).catch(notifyError)
  * groups' colours, the live slide outlined). A click shows a slide; the arrangement can be
  * switched without leaving the slide that's on screen.
  */
-export default function LiveSlidesWidget({ w, cell }: WidgetProps) {
+export default function LiveSlidesWidget({ width, height }: WidgetProps) {
   const { data: live } = useLive(() => presenterApi.getState(), [], SHOW_TOPICS);
   const state = live?.slides ?? null;
   const id = state?.presentation_id ?? null;
@@ -73,11 +73,14 @@ export default function LiveSlidesWidget({ w, cell }: WidgetProps) {
     }
   };
 
-  // Cards about 150 px wide, at least one column.
-  const columns = Math.max(1, Math.floor((w * cell + (w - 1) * 8) / 150));
+  // Short: one row of cards to scroll along, as tall as the widget. Otherwise cards about
+  // 150 px wide, at least one column.
+  const strip = height < 160;
+  const columns = Math.max(1, Math.floor(width / 150));
+  const bar = height >= 110;
   return (
-    <div className="wg-column wg-live-slides">
-      <div className="wg-live-slides-bar">
+    <div className={`wg-column wg-live-slides${strip ? " strip" : ""}`}>
+      {bar && <div className="wg-live-slides-bar">
         <span className="wg-sub" title={title}>
           {title}
         </span>
@@ -86,8 +89,12 @@ export default function LiveSlidesWidget({ w, cell }: WidgetProps) {
             <Select small value={state.arrangement} options={arrangements} onChange={(a) => void switchArrangement(a)} />
           </div>
         )}
-      </div>
-      <div className="wg-live-slides-grid" ref={grid} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+      </div>}
+      <div
+        className="wg-live-slides-grid"
+        ref={grid}
+        style={strip ? { gridAutoColumns: `${Math.max(60, Math.round(((height - (bar ? 34 : 0) - 26) * 16) / 9))}px` } : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+      >
         {presentation &&
           list.map((slide, i) => (
             <SlideCard

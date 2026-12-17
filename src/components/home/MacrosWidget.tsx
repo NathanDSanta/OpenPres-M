@@ -10,7 +10,7 @@ import "@/styles/Macros.css";
 const run = (p: Promise<unknown>) => void p.then(markChanged).catch(notifyError);
 
 /** A button for each macro the admin set up; a running one stops when pressed again. */
-export default function MacrosWidget({ w, cell }: { w: number; cell: number }) {
+export default function MacrosWidget({ width, height }: { width: number; height: number }) {
   const { data } = useLive(() => macrosApi.list(), [], ["macros"]);
   const { data: status } = useLive(() => macrosApi.status(), [], ["macros"]);
   const macros = data?.macros ?? [];
@@ -21,10 +21,10 @@ export default function MacrosWidget({ w, cell }: { w: number; cell: number }) {
     ...page("mc-page", "Macros page", "/macros", <Zap size={13} />),
   ]);
   // Names only fit when the buttons get some width.
-  const compact = w * cell < 220;
+  const compact = width < 200;
   if (data && !macros.length) return <div className="wg-empty muted small">No macros yet. The admin makes them in Settings → Macros.</div>;
   return (
-    <div className={`wg-macros${compact ? " compact" : ""}`}>
+    <div className={`wg-macros${compact ? " compact" : ""}${height < 100 ? " short" : ""}`}>
       {macros.map((m) => {
         const on = running.has(m.id);
         const Icon = on ? Square : macroIcon(m.icon);

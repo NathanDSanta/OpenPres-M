@@ -131,6 +131,36 @@
   border-color: #ff4d63;
 }
 
+/* Swapping: the dragged widget's new place, and where the other one goes. */
+.home-ghost.swap {
+  border-style: dashed;
+}
+
+.home-ghost.swap-back {
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  border-style: dashed;
+}
+
+.home-ghost.swap-back svg {
+  box-sizing: content-box;
+  padding: 10px;
+  color: #fff;
+  background: var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
+}
+
+.home-ghost.swap-back.invalid svg {
+  background: #ff4d63;
+}
+
+.home-widget.swapping {
+  z-index: 2;
+  opacity: 0.75;
+}
+
 .home-widget {
   position: absolute;
   z-index: 1;
@@ -227,13 +257,45 @@
   min-height: 0;
 }
 
+.home-palette-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.home-palette .home-palette-search {
+  flex: 0 0 auto;
+}
+
+.home-palette .home-palette-search input {
+  height: 32px;
+  font-size: 13px;
+}
+
 .home-palette-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   min-height: 0;
   padding-right: 4px;
   overflow-y: auto;
+}
+
+.home-palette-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 4px;
+}
+
+.home-palette-group h4 {
+  grid-column: 1 / -1;
+  margin: 0 0 1px 2px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
 .home-palette-item.chosen {
@@ -296,7 +358,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 7px 10px;
   color: var(--text-primary);
   background: var(--bg-main);
   border: 1px solid var(--border);
@@ -321,6 +383,13 @@
   flex: 1;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+}
+
+.home-palette-item small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .home-palette-item strong {
@@ -457,6 +526,10 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+.wg-presenter-status > * {
+  max-width: 100%;
 }
 
 .wg-presenter-text {
@@ -1253,4 +1326,286 @@
 
 .wg-presenter-buttons.big .wg-step {
   min-height: 56px;
+}
+
+/* ---- any size: each widget lays itself out for the room it gets (props width and height) ---- */
+.home-widget-body {
+  container: wg / size;
+}
+
+/* A short widget has no title bar (it shows while editing). */
+.home-widget.headless:not(.bare) .home-widget-body {
+  padding: 8px;
+}
+
+/* One strip: status, the arrows and clear side by side. */
+.wg-presenter.short {
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.wg-presenter.short .wg-presenter-status {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.wg-presenter.short .wg-presenter-status .wg-sub {
+  max-width: 100%;
+}
+
+.wg-presenter.short .wg-step {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+.wg-presenter.short .wg-clear {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 0;
+}
+
+/* Buses too short for their strips: a row each, meter and mute. */
+.wg-bus-row {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+}
+
+.wg-bus-row > :first-child {
+  flex: 0 1 50%;
+  min-width: 0;
+}
+
+.wg-bus-row .meter {
+  flex: 1;
+  min-width: 16px;
+}
+
+.wg-bus-row .mute-btn.on {
+  color: #ff9aa6;
+  border-color: #5b2a33;
+}
+
+/* A big one gets a big button. */
+@container wg (min-width: 200px) and (min-height: 200px) {
+  .wg-stream .btn {
+    min-height: 48px;
+    padding: 0 22px;
+    font-size: 15px;
+  }
+}
+
+.wg-stream.row {
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+/* Clear, wide: the groups in a row above the layers. */
+.wg-clear2.wide {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.wg-clear2.wide .wg-clear2-col {
+  flex-direction: row;
+}
+
+.wg-clear2.wide .wg-clear2-col.layers {
+  padding: 6px 0 0;
+  border-top: 1px solid var(--border);
+  border-left: 0;
+}
+
+.wg-clear2.wide .wg-clear2-group {
+  min-height: 0 !important;
+}
+
+.wg-clear2.wide button {
+  min-width: 0;
+  min-height: 0;
+  padding: 2px;
+}
+
+.wg-clear2.wide:not(.tall) .wg-clear2-group {
+  flex-direction: row;
+  gap: 5px;
+}
+
+.wg-clear2.wide svg {
+  flex-shrink: 0;
+}
+
+.wg-clear2.wide .wg-clear2-layer.audio {
+  margin: 0 4px 0 0;
+}
+
+.wg-clear2.small {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wg-clear2.small .wg-clear2-group {
+  flex-direction: row;
+  gap: 5px;
+  min-height: 0 !important;
+}
+
+/* Live slides, short: one row of cards. */
+.wg-live-slides.strip .wg-live-slides-grid {
+  grid-auto-flow: column;
+  grid-template-rows: minmax(0, 1fr);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.wg-macros.short {
+  grid-auto-rows: 100%;
+}
+
+.wg-screen-presets.short .wg-sp-row {
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 6px;
+}
+
+.wg-screen-presets.short .wg-sp-presets {
+  flex: 1;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wg-screen-presets.short .wg-sp-btn {
+  flex: 0 0 auto;
+}
+
+.wg-screen-presets.short .wg-sp-name span,
+.wg-screen-presets.narrow .wg-sp-name span,
+.wg-screen-presets.short.narrow .wg-sp-name {
+  display: none;
+}
+
+/* Backgrounds, short: the pictures in one row to scroll along. */
+/* Rows as tall as their pictures (a short widget scrolls them instead of squashing them). */
+.wg-bg-grid {
+  grid-auto-rows: max-content;
+}
+
+.wg-bg-grid > .wg-bg-tile {
+  aspect-ratio: 16 / 9;
+}
+
+.wg-bg-grid > .wg-bg-tile .media-thumb {
+  height: 100%;
+}
+
+.wg-bg.short .wg-bg-folder span {
+  display: none;
+}
+
+.wg-bg.short .wg-bg-grid {
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.wg-bg.short .wg-bg-grid > .wg-bg-tile {
+  flex: 0 0 auto;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.wg-bg.short .wg-bg-grid > .wg-bg-tile > * {
+  height: 100%;
+}
+
+/* Bible, narrow: the buttons under the reference box. */
+.wg-bible2.narrow .wg-bible2-bar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.wg-bible2.narrow .wg-bible2-search {
+  flex: 1 0 100%;
+  margin: 0 0 2px;
+}
+
+/* Media player, short: the player alone (Media or Audio is in its settings). */
+@container wg (max-height: 99px) {
+  .wg-media .wg-tabs {
+    display: none;
+  }
+}
+
+@container wg (max-height: 80px) {
+  .wg-media .transport-scrub {
+    display: none;
+  }
+}
+
+/* Short and wide: title, position and buttons in one line. */
+@container wg (max-height: 99px) and (min-width: 420px) {
+  .wg-media .transport {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .wg-media .transport-title {
+    flex: 0 1 30%;
+  }
+
+  .wg-media .transport .transport-scrub {
+    display: flex;
+    flex: 1;
+  }
+}
+
+@container wg (max-width: 150px) {
+  .wg-media .transport-scrub > span,
+  .wg-media .transport-buttons .btn-danger {
+    display: none;
+  }
+
+  .wg-media .transport-buttons {
+    gap: 3px;
+  }
+
+  .wg-timer {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding: 2px 4px 2px 6px;
+  }
+
+  .wg-timer .grow {
+    flex-basis: 100%;
+    font-size: 11px;
+  }
+
+  .wg-timer {
+    gap: 2px;
+  }
+
+  .wg-timer-value {
+    margin-right: auto;
+  }
+
+  .wg-timer .icon-btn {
+    width: 22px;
+    height: 22px;
+  }
+
+  .wg-bus-row .meter {
+    display: none;
+  }
+
+  .wg-bus-row > :first-child {
+    flex: 1;
+  }
 }
