@@ -58,7 +58,7 @@
 }
 
 .day-chip.on {
-  color: #1d1830;
+  color: var(--on-accent);
   background: var(--accent);
   border-color: var(--accent);
   font-weight: 600;
@@ -157,8 +157,6 @@
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
 }
 
 /* A special service: its date, and whether it replaces that day's weekly services. */

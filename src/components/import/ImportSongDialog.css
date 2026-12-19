@@ -38,7 +38,7 @@
 
 .import-source:hover {
   background: var(--bg-hover);
-  border-color: #4a3d66;
+  border-color: var(--border-strong);
 }
 
 .import-source:disabled {

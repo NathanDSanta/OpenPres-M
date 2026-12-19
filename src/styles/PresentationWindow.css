@@ -137,9 +137,9 @@
   font-family: Inter, system-ui, sans-serif;
   text-align: center;
   background: rgb(20 18 30 / 88%);
-  border: 0.4vmin solid #b49aff;
+  border: 0.4vmin solid var(--accent);
   border-radius: 3vmin;
-  box-shadow: 0 0 6vmin rgb(180 154 255 / 35%);
+  box-shadow: 0 0 6vmin rgb(var(--accent-rgb) / 35%);
 }
 
 .identify-card .identify-number {
@@ -147,10 +147,10 @@
   place-items: center;
   width: 22vmin;
   height: 22vmin;
-  color: #160f2a;
+  color: var(--on-accent);
   font-size: 14vmin;
   font-weight: 800;
-  background: #b49aff;
+  background: var(--accent);
   border-radius: 50%;
 }
 

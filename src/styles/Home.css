@@ -46,12 +46,12 @@
 
 /* Done keeps the primary look (ui.css). */
 .home-toolbar .btn-small.btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--primary);
+  border-color: var(--primary);
 }
 
 .home-toolbar .btn-small.btn-primary:hover:not(:disabled) {
-  background: #c7b3ff;
+  background: var(--primary-hover);
 }
 
 /* Admin: which dashboard is being edited (this machine's or a mode's default). */
@@ -120,7 +120,7 @@
 .home-ghost {
   position: absolute;
   z-index: 3;
-  background: rgb(180 154 255 / 14%);
+  background: rgb(var(--accent-rgb) / 14%);
   border: 2px solid var(--accent);
   border-radius: 14px;
   pointer-events: none;
@@ -199,8 +199,6 @@
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .home-widget-head span {
@@ -294,13 +292,11 @@
   color: var(--text-muted);
   font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 .home-palette-item.chosen {
   background: var(--accent-soft);
-  border-color: rgb(180 154 255 / 45%);
+  border-color: rgb(var(--accent-rgb) / 45%);
 }
 
 .home-palette-preview {
@@ -369,7 +365,7 @@
 }
 
 .home-palette-item:hover {
-  border-color: #4a3d66;
+  border-color: var(--border-strong);
   background: var(--bg-hover);
 }
 
@@ -557,7 +553,6 @@
   color: var(--accent);
   font-size: 10px;
   font-weight: 700;
-  text-transform: uppercase;
 }
 
 .wg-layers {
@@ -889,7 +884,7 @@
 
 .wg-bible2-verse.selected {
   background: var(--accent-soft);
-  border-color: rgb(180 154 255 / 35%);
+  border-color: rgb(var(--accent-rgb) / 35%);
 }
 
 .wg-bible2-verse.live {

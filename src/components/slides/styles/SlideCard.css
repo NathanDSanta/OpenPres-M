@@ -75,7 +75,7 @@
   padding: 6px;
   overflow-y: auto;
   background: var(--bg-sidebar);
-  border: 1px solid #3a3848;
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
   box-shadow: 0 16px 40px rgb(0 0 0 / 50%);
 }
@@ -137,8 +137,6 @@
   padding: 4px 6px 2px;
   color: var(--text-muted);
   font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .group-menu-divider {

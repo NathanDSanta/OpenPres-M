@@ -4,7 +4,7 @@
   width: 100%;
   height: 100%;
   padding: 24px;
-  background: radial-gradient(ellipse at top, rgb(113 84 158 / 18%), transparent 60%), var(--bg-main);
+  background: var(--bg-main);
 }
 
 .login-card {

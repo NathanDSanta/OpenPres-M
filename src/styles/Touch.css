@@ -291,7 +291,6 @@
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
 }
 
 /* Clear and props */
