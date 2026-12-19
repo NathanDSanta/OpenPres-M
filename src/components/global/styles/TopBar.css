@@ -155,7 +155,7 @@ html.opw-mac .topbar {
 
 .topbar-settings.active {
   color: var(--accent);
-  background: var(--accent-soft, rgb(180 154 255 / 14%));
+  background: var(--accent-soft, rgb(var(--accent-rgb) / 14%));
 }
 
 /* The server's power ("active" here isn't the buttons' pressed look). */

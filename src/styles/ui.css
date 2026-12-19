@@ -100,14 +100,14 @@
 }
 
 .btn-primary {
-  color: #160f2a;
-  background: var(--accent);
-  border-color: var(--accent);
-  font-weight: 600;
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary);
+  font-weight: 500;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #c7b3ff;
+  background: var(--primary-hover);
 }
 
 .btn-danger {
@@ -133,7 +133,7 @@
 .btn-active {
   color: var(--accent);
   background: var(--bg-active);
-  border-color: #4a3d66;
+  border-color: var(--border-strong);
 }
 
 .btn-icon {
@@ -256,9 +256,9 @@
 }
 
 .alert-info {
-  color: #d7ccff;
-  background: #1d1830;
-  border-color: #3b3160;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
 }
 
 .alert-warning {
@@ -354,7 +354,7 @@
 
 .list-row.active {
   background: var(--bg-active);
-  border-color: #4a3d66;
+  border-color: var(--border-strong);
 }
 
 .list-row .grow {
@@ -422,7 +422,7 @@
   max-height: 100%;
   overflow: hidden;
   background: var(--bg-sidebar);
-  border: 1px solid #3a3848;
+  border: 1px solid var(--border-strong);
   border-radius: 16px;
   box-shadow: 0 30px 80px rgb(0 0 0 / 55%);
 }
@@ -734,7 +734,7 @@ kbd {
 }
 
 .toggle.on .toggle-knob {
-  background: #1d1830;
+  background: var(--on-accent);
   transform: translateX(14px);
 }
 
@@ -852,8 +852,6 @@ kbd {
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .save-state {

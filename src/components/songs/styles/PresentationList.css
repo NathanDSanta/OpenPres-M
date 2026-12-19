@@ -98,7 +98,7 @@
 .presentation-row.active {
   color: var(--text-primary);
   background: var(--bg-active);
-  border-color: #423655;
+  border-color: var(--border-strong);
 }
 
 /* A playlist's songs already sung: ticked, and the title dimmed. */
@@ -166,14 +166,11 @@
   border-radius: 8px;
 }
 
-.layer-indicator.slides {
-  color: #b49aff;
-  background: rgb(180 154 255 / 8%);
-}
-
+.layer-indicator.slides,
 .layer-indicator.announcement {
-  color: #e8b77c;
-  background: rgb(232 183 124 / 8%);
+  color: var(--text-muted);
+  background: transparent;
+  border-color: transparent;
 }
 
 .presentation-list-message {
@@ -276,6 +273,7 @@
 }
 
 .presentation-row .layer-indicator:hover {
+  color: var(--text-primary);
   background: var(--bg-hover);
   border-color: var(--border-strong);
 }
